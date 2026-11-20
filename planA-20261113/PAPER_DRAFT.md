@@ -1,6 +1,14 @@
 # Silent Link Degradation in CXL Memory: Idle-Latency Evaluation Misstates Its Cost
 
-*Draft v1 — 2026-11-17. Target: ICPE (ACM SIGMETRICS).*
+*Draft v3 — 2026-11-20. Target: ICPE Research Track.*
+
+*v1 (2026-11-17)*: initial draft. *v2 (2026-11-19)*: three figures added, K=16
+load sweep integrated. *v3 (2026-11-20)*: revised against review findings —
+added §4.2.1 (three cost definitions), §4.5 (socket symmetry control),
+E6 limitation, and References; corrected the crossing point, split the K=8 and
+K=16 curves in the abstract, narrowed "silent", and **withdrew** the
+interference-domain ratio as a general claim after it failed to replicate on
+node 3 (§4.3).
 
 ---
 
