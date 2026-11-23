@@ -1,0 +1,37 @@
+{
+  "start": "2026-11-23T17:21:57+0800",
+  "reps": 2,
+  "ks": [
+    1,
+    8,
+    32
+  ],
+  "speeds": [
+    {
+      "label": "gen5",
+      "gt": 32.0,
+      "predicted_ns": 406.2
+    },
+    {
+      "label": "gen4",
+      "gt": 16.0,
+      "predicted_ns": 463.1
+    },
+    {
+      "label": "gen3",
+      "gt": 8.0,
+      "predicted_ns": 576.9
+    },
+    {
+      "label": "gen2",
+      "gt": 5.0,
+      "predicted_ns": 804.5
+    },
+    {
+      "label": "gen1",
+      "gt": 2.5,
+      "predicted_ns": 1259.7
+    }
+  ],
+  "purpose": "link-rate sweep to identify the mechanism behind P"
+}

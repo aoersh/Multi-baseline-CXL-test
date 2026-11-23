@@ -1,0 +1,2 @@
+LnkCtl=0x0040 LnkCtl2=0x0005
+port=32.0 GT/s PCIe endpoint=32.0 GT/s PCIe

@@ -1,0 +1,17 @@
+# label /home/hjy/tools/experiments/cxl-tail-20261109/planA-20261113/runs/e9-20261123-172157/gen4-load-k1-r2/mc size_mb 4096 stride 64 k 1 nodes_per_ring 67108864 samples 943718 per_lane_samples 943718 tsc_ghz 2.299934
+# init_seconds 12.761
+# numa_maps:72b7d2a65000 N3=131074
+# numa_maps:72b7f2e00000 N3=1048576
+# window 2403889.960682887 2403891.472606500
+# measure_seconds 1.512 rounds 943718 total_accesses 943718 accesses_per_second 624184 ns_per_access 1602.09
+# summary rounds 943718 k 1 mean_round_cycles 3648.91 mean_round_ns 1586.53 ns_per_access 1586.53 sub32_pct 0.0000 max_round_cycles 168060
+
+ Performance counter stats for 'system wide':
+
+    14,697,859,120      cxl_pmu_mem1.0/clock_ticks/                                           
+        11,255,409      cxl_pmu_mem1.0/ddr_casrd/                                             
+     2,977,175,687      cxl_pmu_mem1.0/m2s_req_memrd/                                         
+       208,668,850      cxl_pmu_mem1.0/s2m_ndr_cmp/                                           
+
+      14.718211475 seconds time elapsed
+

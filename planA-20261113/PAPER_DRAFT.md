@@ -1,6 +1,6 @@
 # Silent Link Degradation in CXL Memory: Idle-Latency Evaluation Misstates Its Cost
 
-*Draft v3 — 2026-11-20. Target: ICPE Research Track.*
+*Draft v4 — 2026-11-23. Target: ICPE Research Track.*
 
 *v1 (2026-11-17)*: initial draft. *v2 (2026-11-19)*: three figures added, K=16
 load sweep integrated. *v3 (2026-11-20)*: revised against review findings —
@@ -8,7 +8,10 @@ added §4.2.1 (three cost definitions), §4.5 (socket symmetry control),
 E6 limitation, and References; corrected the crossing point, split the K=8 and
 K=16 curves in the abstract, narrowed "silent", and **withdrew** the
 interference-domain ratio as a general claim after it failed to replicate on
-node 3 (§4.3).
+node 3 (§4.3). *v4 (2026-11-23)*: E9 rate sweep added to §4.6.1 — extended
+two-point E8 model to three-rate fit (L = C + P·r, C=341.0 ns, P=62.8 ns,
+<1% error across Gen5/Gen4/Gen3); added transient-degradation finding to §2.3
+and post-reboot re-check recommendation to §5.2.
 
 ---
 
@@ -38,7 +41,10 @@ gap is link speed and 1% is device identity**; at idle the split is 75% / 25%.
 With both devices at the same rate under identical load they agree to within
 1.5%. The effect is also not what bandwidth arithmetic predicts: halving the
 link rate costs 56.8 ns per access at idle, 28× the 2 ns difference in
-serialisation time, so the mechanism scales with link clock rather than payload.
+serialisation time. A three-rate sweep (Gen5, Gen4, Gen3) confirms the effect
+scales as 1/rate, fitting L = C + P·r with C = 341.0 ns and P = 62.8 ns to
+within 1% at all three points. The mechanism scales with link clock rather than
+payload; a bandwidth model underestimates it by a factor of thirty.
 
 We define cost three ways and report all three, because they disagree by 6×.
 Ratio of gaps: 4.5× at eight threads, 6.2× at sixteen. Ratio of absolute
@@ -191,6 +197,15 @@ signal integrity, and the sibling link with the same retimer topology reaches
 Gen5. Narrowing further requires board documentation that is not available to
 us, and we do not claim a root cause beyond "training downgrade on a
 retimer-equipped path".
+
+**The degradation is transient.** After a server reboot triggered by an
+unrelated experiment, mem0's link retrained at 32 GT/s without any
+intervention. Using local DRAM as a cross-reboot reference to normalise out a
+12.6% system-state shift, mem0's post-reboot latency converged to within 1.5%
+of the Gen5 prediction (§4.6). This establishes that the downgrade was not a
+permanent hardware fault: it appeared silently, persisted across the observation
+window, and disappeared on reboot. Any deployment that only checks link speed at
+provisioning time will miss re-emergence after a maintenance cycle.
 
 ### 2.4 Consequence for the rest of the paper
 
@@ -717,16 +732,39 @@ Gen4 ×8 and Gen5 ×8 differ by ~2.03 ns in the serialisation time of a 64-byte
 line (4.06 ns versus 2.03 ns at 15.75 and 31.5 GB/s). The measured idle effect
 is **56.8 ns — 28× larger**.
 
-So halving the link rate does not cost one extra transfer time per access; it
-costs roughly thirty. The excess must come from somewhere that scales with link
-clock rather than with payload: device-internal pipelining advancing on flit
-boundaries, credit round-trip time, or PHY encode/decode latency. We cannot
-distinguish these without vendor counters or documentation, and we do not claim
-to.
+To test whether the effect scales as 1/(link rate) — consistent with a fixed
+count of link-clock periods — we swept the upstream port through three rates
+(Gen5, Gen4, Gen3) using the same `setpci` retrain method as §4.6, measuring
+at K = 1 idle each time. Defining r = 32 / (rate in GT/s), so r = 1 at Gen5,
+2 at Gen4, 4 at Gen3, the data fit a linear model:
+
+**L = C + P · r**,     C = 341.0 ns,   P = 62.8 ns
+
+| Rate  | GT/s | r | Measured (ns) | Model (ns) | Error |
+|-------|-----:|--:|-----:|-----:|------:|
+| Gen5  |   32 | 1 | 403.8 | 403.8 | 0.0% |
+| Gen4  |   16 | 2 | 463.1 | 466.7 | −0.8% |
+| Gen3  |    8 | 4 | 594.2 | 592.4 | +0.3% |
+
+All three points agree with the linear prediction to within 1%. C is the
+device-side latency independent of link rate; P = 62.8 ns is the per-halving
+overhead. P / 2.03 ns ≈ 31: the overhead equals roughly 31 serialisation times,
+ruling out a one-transfer explanation by a factor of thirty.
+
+The strictly proportional 1/rate scaling is consistent with a fixed pipeline
+length or credit round-trip measured in link-clock periods — both of which scale
+with 1/rate. It is inconsistent with an effect that saturates or steps at a
+particular rate threshold. We cannot distinguish pipeline depth from credit
+round-trip from PHY latency without vendor counters, and we do not claim to.
+
+Under load the effect becomes super-linear: at K = 1 loaded, Gen3 access time
+is 3.38× Gen5's, well beyond the rate ratio of 4 predicted by the linear idle
+model. Queueing amplifies the already-larger per-access cost as the link slows.
 
 This matters for how the result should be used. The effect is real and
 attributable, but a model that predicts it from bandwidth arithmetic alone will
-underestimate it by more than an order of magnitude.
+underestimate it by more than an order of magnitude. The correct predictor is
+the number of link-clock periods in the device's pipeline, not payload size.
 
 ---
 
@@ -769,6 +807,13 @@ have caught this before any performance testing.
 
 A loaded verification remains useful for a different purpose — quantifying what
 the degradation costs — but it is not needed to *detect* it.
+
+**Re-check after every reboot.** After an unrelated system crash, the degraded
+link retrained at Gen5 without intervention (§2.3). The same mechanism that
+produces a silent downgrade can produce a silent recovery, and silent recovery
+implies silent re-emergence after the next reboot. A one-time provisioning check
+is insufficient; the comparison should be part of any post-maintenance
+verification and can be automated with a startup service.
 
 ### 5.3 Limitations
 

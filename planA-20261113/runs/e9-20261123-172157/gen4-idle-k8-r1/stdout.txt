@@ -1,0 +1,17 @@
+# label /home/hjy/tools/experiments/cxl-tail-20261109/planA-20261113/runs/e9-20261123-172157/gen4-idle-k8-r1/mc size_mb 4096 stride 64 k 8 nodes_per_ring 67108864 samples 943718 per_lane_samples 117964 tsc_ghz 2.299954
+# init_seconds 5.834
+# numa_maps:761676a65000 N3=131074
+# numa_maps:761696e00000 N3=1048576
+# window 2403792.898661355 2403792.983764570
+# measure_seconds 0.085 rounds 117964 total_accesses 943712 accesses_per_second 11089029 ns_per_access 90.18
+# summary rounds 117964 k 8 mean_round_cycles 1625.48 mean_round_ns 706.75 ns_per_access 88.34 sub32_pct 0.0000 max_round_cycles 98204
+
+ Performance counter stats for 'system wide':
+
+     6,341,885,980      cxl_pmu_mem1.0/clock_ticks/                                           
+           793,359      cxl_pmu_mem1.0/ddr_casrd/                                             
+       215,095,270      cxl_pmu_mem1.0/m2s_req_memrd/                                         
+       190,319,122      cxl_pmu_mem1.0/s2m_ndr_cmp/                                           
+
+       6.350678112 seconds time elapsed
+
