@@ -1,0 +1,7 @@
+# label /home/hjy/tools/experiments/cxl-tail-20261109/planA-20261113/runs/e8-20261123-153904/gen4-forced-load-k1-r1/mc size_mb 4096 stride 64 k 1 nodes_per_ring 67108864 samples 943718 per_lane_samples 943718 tsc_ghz 2.299971
+# init_seconds 12.758
+# numa_maps:76f955a65000 N3=131074
+# numa_maps:76f975e00000 N3=1048576
+# window 2397700.077629343 2397701.607211674
+# measure_seconds 1.530 rounds 943718 total_accesses 943718 accesses_per_second 616978 ns_per_access 1620.80
+# summary rounds 943718 k 1 mean_round_cycles 3691.04 mean_round_ns 1604.82 ns_per_access 1604.82 sub32_pct 0.0000 max_round_cycles 116180

@@ -1,0 +1,7 @@
+# label /home/hjy/tools/experiments/cxl-tail-20261109/planA-20261113/runs/e8-20261123-153904/gen5-after-idle-k32-r2/mc size_mb 4096 stride 64 k 32 nodes_per_ring 67108864 samples 943718 per_lane_samples 29491 tsc_ghz 2.299965
+# init_seconds 5.030
+# numa_maps:7c2f10a65000 N3=131074
+# numa_maps:7c2f30e00000 N3=1048576
+# window 2397957.209170855 2397957.242699892
+# measure_seconds 0.034 rounds 29491 total_accesses 943712 accesses_per_second 28146111 ns_per_access 35.53
+# summary rounds 29491 k 32 mean_round_cycles 2578.89 mean_round_ns 1121.27 ns_per_access 35.04 sub32_pct 0.0000 max_round_cycles 139086

@@ -31,6 +31,15 @@ threads and 125.7% at sixteen — measured on two probe configurations, whose
 curves agree to within 1–5 percentage points up to eight load threads. A single
 competing thread is already enough to double the idle gap.
 
+We then establish causality rather than inferring it. Forcing one device to
+retrain at the other's link rate — same part, same slot, same root port, same
+retimers — separates the two candidate explanations. Under load, **99% of the
+gap is link speed and 1% is device identity**; at idle the split is 75% / 25%.
+With both devices at the same rate under identical load they agree to within
+1.5%. The effect is also not what bandwidth arithmetic predicts: halving the
+link rate costs 56.8 ns per access at idle, 28× the 2 ns difference in
+serialisation time, so the mechanism scales with link clock rather than payload.
+
 We define cost three ways and report all three, because they disagree by 6×.
 Ratio of gaps: 4.5× at eight threads, 6.2× at sixteen. Ratio of absolute
 per-access penalties: 9.8×. Ratio of latency ratios: 1.54×. Which one is
@@ -90,8 +99,14 @@ Contributions:
    sockets shows the two are equivalent for local access (−0.8 ns, −0.4%), so
    the measured device gap is not a socket artefact.
 
-5. **A validated concurrency instrument (§3) and four pitfalls (§3.5).**
-   Four measurement artefacts each inverted our conclusion before we found
+5. **Causality established, not inferred (§4.6).** Forcing one device to
+   retrain at the other's rate isolates link speed from device identity on
+   unchanged hardware. Under load 99% of the gap is the link and 1% the device;
+   with both at one rate the devices agree to within 1.5%. The effect is 28×
+   what serialisation time predicts, which rules out the obvious explanation.
+
+6. **A validated concurrency instrument (§3) and five pitfalls (§3.5).**
+   Five measurement artefacts each inverted our conclusion before we found
    them. We document them with dose-response evidence, because the same
    artefacts are latent in any dependency-chain measurement.
 
@@ -636,11 +651,82 @@ and 0.0 ns at K = 8.** The cross-socket direction is also close to symmetric
 Against the CXL gap of 79.7 ns at K = 1, socket asymmetry accounts for at most
 **1%**. The measured device gap is therefore not a socket artefact.
 
-This control does not, however, separate the two remaining explanations: link
-speed (16 vs 32 GT/s) and device/slot identity (two different physical devices,
-root ports, and retimer paths). Separating those requires either swapping the
-devices between slots or forcing node 3 down to Gen4, neither of which we
-performed (§5.3).
+### 4.6 Separating link speed from device identity
+
+§4.5 removed socket asymmetry, but two explanations remained entangled: the
+devices differ in *link speed* (16 vs 32 GT/s) and in *physical identity*
+(different parts, root ports, retimer instances, board traces).
+
+We separate them by changing the link speed of an otherwise unchanged device.
+Writing `Target Link Speed` in the upstream port's Link Control 2 register of
+node 3 (`0000:b3:02.0`, Gen5) and forcing a retrain makes that same device
+negotiate Gen4. Same part, same slot, same root port, same retimers, same
+traces — only the negotiated rate differs. We measure before, during, and
+after, and restore the original configuration on every exit path.
+
+Three measurements, all on the same hardware:
+
+| Quantity | Measurement |
+|---|---:|
+| mem1 at Gen5 | 406.2 ns |
+| mem1 forced to Gen4 | 463.1 ns |
+| mem0 at Gen4 (other device) | 481.6 ns |
+
+(K = 1, idle, 4 GiB cold ring, n = 3)
+
+This decomposes the original 75.3 ns gap exactly:
+
+| Component | Value | Share |
+|---|---:|---:|
+| Link speed (same device, 32 → 16 GT/s) | **+56.8 ns** | **75%** |
+| Device identity (same rate, mem1 → mem0) | **+18.5 ns** | **25%** |
+
+Under load the split moves decisively toward the link:
+
+| K | Link effect | Device effect | Link share of total |
+|---:|---:|---:|---:|
+| 1 | +598.6 ns | +5.1 ns | **99%** |
+| 8 | +104.2 ns | −3.0 ns | **103%** |
+| 32 | +49.4 ns | −1.8 ns | **104%** |
+
+(The device term is negative at K = 8 and 32, i.e. mem1 is marginally faster
+than mem0 at the same rate — within measurement error. Shares above 100% simply
+mean the small device term offsets part of the link term.)
+
+**The decisive check is that the two devices agree once their speeds match.**
+With both at Gen4 under identical load:
+
+| K | mem0 | mem1 forced to Gen4 | Difference |
+|---:|---:|---:|---:|
+| 1 | 1592.1 | 1587.1 | +0.3% |
+| 8 | 242.4 | 245.4 | −1.2% |
+| 32 | 119.4 | 121.3 | −1.5% |
+
+Within 1.5% of each other. Whatever else distinguishes these two devices, it is
+not measurable here. The cross-device gap is the link.
+
+**No drift, no damage.** Returning node 3 to Gen5 reproduced its original
+numbers (406.2 → 405.5 ns idle, 988.5 → 979.0 ns loaded, 0.2% and 1.0%
+differences), and the machine's link configuration is unchanged.
+
+### 4.6.1 The mechanism is not serialisation time
+
+The causal effect is established, but the obvious explanation for it is wrong.
+
+Gen4 ×8 and Gen5 ×8 differ by ~2.03 ns in the serialisation time of a 64-byte
+line (4.06 ns versus 2.03 ns at 15.75 and 31.5 GB/s). The measured idle effect
+is **56.8 ns — 28× larger**.
+
+So halving the link rate does not cost one extra transfer time per access; it
+costs roughly thirty. The excess must come from somewhere that scales with link
+clock rather than with payload: device-internal pipelining advancing on flit
+boundaries, credit round-trip time, or PHY encode/decode latency. We cannot
+distinguish these without vendor counters or documentation, and we do not claim
+to.
+
+This matters for how the result should be used. The effect is real and
+attributable, but a model that predicts it from bandwidth arithmetic alone will
+underestimate it by more than an order of magnitude.
 
 ---
 
@@ -686,27 +772,12 @@ the degradation costs — but it is not needed to *detect* it.
 
 ### 5.3 Limitations
 
-**Link speed and device identity remain confounded.** This is the most serious
-limitation. The two devices differ in link speed (16 vs 32 GT/s) *and* in
-physical identity: different parts, different root ports, different retimer
-instances, different board traces. Everything we could control is controlled —
-same model, same firmware, adjacent serials, both ×8, both direct-attached, and
-the socket asymmetry ruled out by §4.5 — but we cannot exclude the possibility
-that some of the 79.7 ns idle gap is device-intrinsic rather than link-induced.
-
-The decisive controls were not performed: swapping the two devices between slots,
-or forcing node 3 down to Gen4 for a same-device 2×2. Either would separate the
-two explanations; both would destroy the comparison the rest of the paper rests
-on, so both are left to future work. **Until they are done, "the link is
-responsible" is the most likely reading, not a proven one.**
-
-Two considerations make us lean toward the link explanation. First, the gap
-grows with load, and a constant intrinsic offset would shrink in relative terms
-as both baselines rise, not grow. Second, an 80 ns idle offset is far larger
-than the 2 ns difference in serialisation time between Gen4 and Gen5 for a
-64-byte line, which suggests the mechanism is not raw transfer time but pipeline
-depth responding to the link rate — a link-rate effect, but not the one a naive
-calculation would predict.
+**Link speed and device identity are separated, not merely assumed to differ.**
+An earlier draft listed this as the most serious limitation: the two devices
+differ in link speed *and* in physical identity, so "the link is responsible"
+was the most likely reading rather than a proven one. §4.6 closes that gap. By
+forcing one device to retrain at the other's rate, we measure the link effect on
+an otherwise unchanged device, and the two components separate cleanly.
 
 **Root cause of the downgrade is unknown.** We established that it is a
 training downgrade (capability advertised, target set, actual lower, no errors)
@@ -812,15 +883,21 @@ recorded. At idle, the degraded link costs 18.5%. A single competing thread
 doubles that. Under eight threads it is 82.9%; under sixteen, 125.7% on a
 higher-concurrency probe.
 
+The gap is the link, not the devices. Forcing one device to retrain at the
+other's rate — same hardware, only the negotiated speed changed — attributes 99%
+of the loaded gap to link speed and 1% to device identity. Put both devices at
+the same rate and they agree to within 1.5%.
+
 The method used to make link configuration decisions — idle latency — ranks the
 two correctly but measures the smallest of the three available cost figures:
 4.5× smaller than the ratio of gaps, 9.8× smaller than the ratio of absolute
 per-access penalties. It is not wrong about the direction. It is wrong about the
 size, and it is wrong in the regime that matters.
 
-We do not claim to have isolated link speed from device identity. That
-experiment — swapping the two devices, or forcing the faster one down to Gen4 —
-is the obvious next step, and we have described what it would settle (§5.3).
+And the size is not predictable from bandwidth. Halving the link rate costs
+28× the difference in serialisation time. Whatever the link clock is governing
+— pipeline depth, credit round-trip, PHY latency — a bandwidth model will
+understate it by more than an order of magnitude.
 
 ---
 

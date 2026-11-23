@@ -1,0 +1,7 @@
+# label /home/hjy/tools/experiments/cxl-tail-20261109/planA-20261113/runs/e8-20261123-153904/gen5-after-load-k1-r2/mc size_mb 4096 stride 64 k 1 nodes_per_ring 67108864 samples 943718 per_lane_samples 943718 tsc_ghz 2.299952
+# init_seconds 8.282
+# numa_maps:71cd91465000 N3=131074
+# numa_maps:71cdb1800000 N3=1048576
+# window 2397969.968553924 2397970.907993663
+# measure_seconds 0.939 rounds 943718 total_accesses 943718 accesses_per_second 1004554 ns_per_access 995.47
+# summary rounds 943718 k 1 mean_round_cycles 2255.43 mean_round_ns 980.64 ns_per_access 980.64 sub32_pct 0.0000 max_round_cycles 138654
