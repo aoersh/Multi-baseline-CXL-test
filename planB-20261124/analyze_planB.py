@@ -73,62 +73,81 @@ def main():
         nm, nlo, nhi = st.mean(v), *boot_ci(v)
         print(f'{k[0]:6} {k[1]:5} {k[2]:3d} {k[3]:4d}  {fmt(m,lo,hi,len(nv)):>34}  {fmt(nm,nlo,nhi,len(v),""):>24}')
 
-    # ---- rate ratios per cell (paired within a cell, then bootstrapped) ----
-    percell = defaultdict(dict)
+    # ---- rate ratios, paired within (session, device, block) ----
+    # A "visit" is one forced-retrain cell; all three rates of a block are
+    # different visits, so ratios are formed across visits inside a block.
+    def visit(r):
+        return (r['_session'], r.get('device'), r.get('block'))
+
+    micro_val = defaultdict(dict)          # (visit, k, load) -> {rate: ns}
     for r in recs:
         if r['kind'] == 'micro' and r['ns_per_access']:
-            percell[(cellkey(r), r['k'], r['load_threads'])][r['rate']] = r['ns_per_access']
-    print('\n== micro: rate ratios within a cell (Gen4/Gen5, Gen3/Gen5) ==')
-    agg = defaultdict(list)
-    for (ck, kk, ln), d in percell.items():
-        dev = ck[1]
-        for num, den in (('gen4', 'gen5'), ('gen3', 'gen5')):
-            if num in d and den in d:
-                agg[(dev, kk, ln, f'{num}/{den}')].append(d[num] / d[den])
-    for k in sorted(agg):
-        v = agg[k]
-        m, lo, hi = st.mean(v), *boot_ci(v)
-        print(f'{k[0]:6} K={k[1]:2d} load={k[2]:2d} {k[3]:9} {fmt(m,lo,hi,len(v),"x")}')
+            micro_val[(visit(r), r['k'], r['load_threads'])][r['rate']] = r['ns_per_access']
 
-    # ---- the linear model L = C + P*r, bootstrapped over cells ----
-    print('\n== model L = C + P*r (r = 32/GT-s), K=1 idle, fit within each cell ==')
+    print('\n== micro: rate ratios across visits, paired within block ==')
+    agg = defaultdict(list)
+    for (v, k, ln), d in micro_val.items():
+        for num in ('gen4', 'gen3'):
+            if num in d and 'gen5' in d:
+                agg[(v[1], k, ln, f'{num}/gen5')].append(d[num] / d['gen5'])
+    for key in sorted(agg):
+        v = agg[key]
+        m, lo, hi = st.mean(v), *boot_ci(v)
+        print(f'{key[0]:6} K={key[1]:2d} load={key[2]:2d} {key[3]:9} {fmt(m,lo,hi,len(v),"x")}')
+
+    # ---- the linear model L = C + P*r, bootstrapped over (session, device, block) ----
+    print('\n== model L = C + P*r (r = 32/GT-s), K=1 idle, per device/block ==')
     R = {'gen5': 1, 'gen4': 2, 'gen3': 4}
-    fits = []
-    for ck in {cellkey(r) for r in recs if r['kind'] == 'micro'}:
-        pts = [(R[r['rate']], r['ns_per_access']) for r in recs
-               if r['kind'] == 'micro' and r['k'] == 1 and r['load_threads'] == 0
-               and cellkey(r) == ck and r['rate'] in R]
+    fits = defaultdict(list)
+    blocks = {(v[0], v[1], v[2]) for (v, k, ln) in micro_val
+              if k == 1 and ln == 0}
+    for blk in blocks:
+        d = micro_val.get(((blk[0], blk[1], blk[2]), 1, 0), {})
+        pts = [(R[rt], d[rt]) for rt in ('gen5', 'gen4', 'gen3') if rt in d]
         if len(pts) < 2:
             continue
         xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
         mx, my = st.mean(xs), st.mean(ys)
-        sxx = sum((x - mx) ** 2 for x in xs)
-        P = sum((x - mx) * (y - my) for x, y in pts) / sxx
-        fits.append((ck, my - P * mx, P))
-    for dev in sorted({c[1] for c, _, _ in fits}):
-        for i, name in ((1, 'C'), (2, 'P')):
-            v = [f[i] for f in fits if f[0][1] == dev]
+        P = sum((x - mx) * (y - my) for x, y in pts) / sum((x - mx) ** 2 for x in xs)
+        fits[blk[1]].append((my - P * mx, P, blk))
+    for dev in sorted(fits):
+        for i, name in ((0, 'C'), (1, 'P')):
+            v = [f[i] for f in fits[dev]]
             m, lo, hi = st.mean(v), *boot_ci(v)
             print(f'{dev:6} {name} = {fmt(m,lo,hi,len(v)," ns")}')
+        for f in fits[dev]:
+            C, P, blk = f
+            res = {rt: f'{100*(C + P*R[rt] - micro_val[(blk, 1, 0)][rt]) / micro_val[(blk, 1, 0)][rt]:+.1f}%'
+                   for rt in ('gen5', 'gen4', 'gen3') if rt in micro_val.get((blk, 1, 0), {})}
+            print(f'         block {blk[2]}: C={C:.1f} P={P:.1f} residual {res}')
 
     # ---- applications ----
-    print(f'\n== apps: resolution time, x vs same-session Gen5 for the same app+load ==')
-    appv = defaultdict(lambda: defaultdict(dict))
+    print('\n== apps: metric vs same-block Gen5, paired across visits ==')
+    rows = defaultdict(list)          # (label, pair) -> [ratio]
+    appmap = defaultdict(dict)        # visit -> {(app, load, rate): mean}
     for r in recs:
         if r['kind'] == 'app' and r['mean']:
-            appv[(r['app'], r.get('load_threads'))][(cellkey(r)[0], r['device'], cellkey(r)[3])][r['rate']] = r['mean']
-        if r['kind'] == 'redis' and r['rps']:
-            appv[(f'redis-p{r["pipe"]}', 'rps')][(cellkey(r)[0], r['device'], cellkey(r)[3])][r['rate']] = r['rps']
-            if r['p99']:
-                appv[(f'redis-p{r["pipe"]}', 'p99')][(cellkey(r)[0], r['device'], cellkey(r)[3])][r['rate']] = r['p99']
-    for k in sorted(appv, key=str):
-        for dev in sorted({ck[1] for ck in appv[k]}):
+            appmap[visit(r)][(r['app'], r.get('load_threads') or 0, r['rate'])] = r['mean']
+    for vst, d in appmap.items():
+        for (app, ld, rt) in list(d):
             for num in ('gen4', 'gen3'):
-                v = [d[num] / d['gen5'] for ck, d in appv[k].items()
-                     if ck[1] == dev and num in d and 'gen5' in d]
-                if v:
-                    m, lo, hi = st.mean(v), *boot_ci(v)
-                    print(f'{str(k):18} {dev:5} {num}/gen5 {fmt(m,lo,hi,len(v),"x")}')
+                if rt == 'gen5' and (app, ld, num) in d:
+                    rows[(f'{app} l{ld}', f'{num}/gen5')].append(d[(app, ld, num)] / d[(app, ld, 'gen5')])
+    redmap = defaultdict(dict)        # (visit, sub_rep) -> {(pipe, metric, rate): value}
+    for r in recs:
+        if r['kind'] == 'redis' and r['rps']:
+            for metric in ('rps', 'p99', 'p999'):
+                if r.get(metric):
+                    redmap[(visit(r), r.get('sub_rep'))][(r['pipe'], metric, r['rate'])] = r[metric]
+    for ck, d in redmap.items():
+        for (pipe, metric, rt) in list(d):
+            for num in ('gen4', 'gen3'):
+                if rt == 'gen5' and (pipe, metric, num) in d:
+                    rows[(f'redis p{pipe} {metric}', f'{num}/gen5')].append(d[(pipe, metric, num)] / d[(pipe, metric, 'gen5')])
+    for (label, pair) in sorted(rows):
+        v = rows[(label, pair)]
+        m, lo, hi = st.mean(v), *boot_ci(v)
+        print(f'{label:18} {pair:9} {fmt(m,lo,hi,len(v),"x")}')
 
     # ---- dispersion: within a link state vs between cells ----
     print('\n== variance split (relative SD), K=1 idle, per device/rate ==')
