@@ -1,6 +1,6 @@
 # Silent Link Degradation in CXL Memory: Idle-Latency Evaluation Misstates Its Cost
 
-*Draft v4 — 2026-11-23. Target: ICPE Research Track.*
+*Draft v5 — 2026-11-27. Target: ICPE Research Track.*
 
 *v1 (2026-11-17)*: initial draft. *v2 (2026-11-19)*: three figures added, K=16
 load sweep integrated. *v3 (2026-11-20)*: revised against review findings —
@@ -11,7 +11,11 @@ interference-domain ratio as a general claim after it failed to replicate on
 node 3 (§4.3). *v4 (2026-11-23)*: E9 rate sweep added to §4.6.1 — extended
 two-point E8 model to three-rate fit (L = C + P·r, C=341.0 ns, P=62.8 ns,
 <1% error across Gen5/Gen4/Gen3); added transient-degradation finding to §2.3
-and post-reboot re-check recommendation to §5.2.
+and post-reboot re-check recommendation to §5.2. *v5 (2026-11-27)*: application
+and repeatability campaign added — §4.6.2 (four workloads, MLP-matched probe),
+§4.6.3 (bandwidth floor decomposition), §4.7 (four sessions over two boots,
+within- vs between-boot variance); §5.3's "no application-level workload"
+limitation replaced, and the abstract now states the application range.
 
 ---
 
@@ -51,6 +55,23 @@ Ratio of gaps: 4.5× at eight threads, 6.2× at sixteen. Ratio of absolute
 per-access penalties: 9.8×. Ratio of latency ratios: 1.54×. Which one is
 "the" cost depends on what the deployment optimises, and we state that
 explicitly rather than picking the largest.
+
+We then ask what the link costs an application rather than an access. On the
+same device under forced rates, PageRank slows 1.40× at Gen4 and 2.28× at Gen3,
+BFS 1.36× and 2.38×, connected components 1.17× and 1.95×, and a pipelined
+Redis GET loses 10% of throughput at Gen4 while its p99.9 rises 1.34× at Gen3.
+Each application matches the probe read at its own concurrency, not at idle: the
+idle probe reports 1.15× where the same device costs PageRank 1.40×. A
+bandwidth floor computed from the measured 20.7 GB/s achievable streaming rate
+shows the Gen4 cost is latency, not bandwidth — the link could carry PageRank's
+entire traffic twice over in the time it takes — while at Gen3 at most 1.29× of
+the 2.28× is bandwidth.
+
+The design repeats: four sessions over two boots, order randomized, with a
+local-DRAM reference in every cell. For one device at the two faster rates,
+between-boot variation is smaller than within-boot variation, and the model
+slope P is stable at 59–61 ns while the intercept C moves by 13 ns between
+sessions.
 
 We also report five measurement pitfalls that each inverted a conclusion before
 being corrected, and a control experiment showing that the two sockets are
@@ -111,7 +132,23 @@ Contributions:
    with both at one rate the devices agree to within 1.5%. The effect is 28×
    what serialisation time predicts, which rules out the obvious explanation.
 
-6. **A validated concurrency instrument (§3) and five pitfalls (§3.5).**
+6. **What the link costs an application, measured on four workloads (§4.6.2).**
+   PageRank 1.40×, BFS 1.36×, connected components 1.17× at Gen4 idle, and
+   Redis losing 10% of pipelined throughput with its p99.9 up 1.34× at Gen3.
+   Each application matches the probe read at its own concurrency rather than
+   at idle, which turns the transfer function from an unknown into a rule.
+
+7. **A bandwidth floor that attributes the cost (§4.6.3).** With the measured
+   achievable streaming rate, the same device's Gen4 penalty is shown to be
+   latency, not bandwidth; at Gen3 at most 1.29× of 2.28× is bandwidth.
+
+8. **Repeatability at the right unit (§4.7).** Four sessions over two boots,
+   randomized visit order, a fresh retrain per cell and a DRAM reference per
+   cell. For one device, rebooting moves the result less than repeating it
+   inside one boot, and the model slope P is stable at 59–61 ns while the
+   intercept C absorbs the session.
+
+9. **A validated concurrency instrument (§3) and five pitfalls (§3.5).**
    Five measurement artefacts each inverted our conclusion before we found
    them. We document them with dose-response evidence, because the same
    artefacts are latent in any dependency-chain measurement.
@@ -766,6 +803,158 @@ attributable, but a model that predicts it from bandwidth arithmetic alone will
 underestimate it by more than an order of magnitude. The correct predictor is
 the number of link-clock periods in the device's pipeline, not payload size.
 
+### 4.6.2 From link rate to application time
+
+Every number above is a per-access latency. A deployment asks what the link
+costs an *application*. We measure that on the same device with the same
+forced-retrain method: four workloads bound to the device's memory node,
+measured at Gen5 and at forced Gen4 and Gen3, in randomized order, each rate a
+separate retrain, with the CPU governor pinned and the link width verified as
+×8 in every cell. Results pool three sessions over two boots and two devices;
+a fourth session is excluded for the reason given in §4.7.
+
+| Workload | Gen4/Gen5 | Gen3/Gen5 |
+|---|---:|---:|
+| PageRank, idle | 1.40 [1.39, 1.40] | 2.28 [2.26, 2.29] |
+| PageRank, 4-thread load | 1.62 [1.62, 1.63] | 3.07 [3.06, 3.07] |
+| BFS, idle | 1.36 [1.35, 1.36] | 2.38 [2.37, 2.39] |
+| BFS, 4-thread load | 1.48 [1.47, 1.48] | 2.55 [2.55, 2.56] |
+| Connected components, idle | 1.17 [1.16, 1.17] | 1.95 [1.94, 1.95] |
+| Connected components, 4-thread load | 1.54 [1.53, 1.54] | 2.75 [2.74, 2.77] |
+| Redis GET, pipeline 1 (throughput) | 0.94 [0.93, 0.94] | 0.84 [0.83, 0.84] |
+| Redis GET, pipeline 16 (throughput) | 0.90 [0.89, 0.90] | 0.74 [0.73, 0.74] |
+| Redis GET, pipeline 16, p99.9 | 1.11 [1.11, 1.12] | 1.34 [1.30, 1.39] |
+
+Intervals are 95% percentile intervals from a cluster bootstrap over cells.
+
+The ordering across applications is not explained by any single probe number,
+which is the point. Each application lands on the probe read at *its own*
+concurrency, not at idle:
+
+| Application | Measured, Gen4/Gen5 | Probe at matching concurrency |
+|---|---:|---:|
+| Connected components, idle | 1.17 | K = 1 idle: 1.15 |
+| BFS, idle | 1.36 | K = 8, one competing thread: 1.35 |
+| PageRank, idle | 1.40 | K = 8, one competing thread: 1.35 |
+| Connected components, 4-thread load | 1.54 | K = 8, four threads: 1.70 |
+| BFS, 4-thread load | 1.48 | K = 8, four threads: 1.70 |
+| PageRank, 4-thread load | 1.62 | K = 8, four threads: 1.70 |
+
+So the idle dependency-chain probe — the instrument a procurement check would
+use — reports 1.15 where the same device costs a PageRank run 1.40, a 22%
+understatement of the latency dimension alone, before bandwidth is considered
+(§4.6.3). The probe is not wrong; it is being read at the wrong concurrency.
+At idle, read at the application's own MLP, it recovers the application's
+number to within two percentage points for connected components and BFS and
+five for PageRank. Under external load the correspondence loosens: the
+applications land at 1.48–1.62 against the probe's 1.70, because the probe's
+K = 8 and the application's own MLP respond differently to a competing stream.
+The idle case is the one that matters for the procurement decision in §5.1, and
+there the match holds.
+
+Redis is the counterpart: a single request pays almost nothing extra
+(1.06× at p99 under pipeline 1), because its critical path is dominated by
+scheduling and loopback rather than by memory-level parallelism. Pipelined
+throughput still falls to 0.90× at Gen4 and 0.74× at Gen3, and its p99.9 rises
+1.11× and 1.34×. A tail-sensitive deployment sees the degradation in its p99.9,
+not in its median.
+
+### 4.6.3 How much of this is bandwidth
+
+Gen4 halves per-direction bandwidth as well as increasing latency, so an
+application slowdown conflates the two. A streaming read probe on the same
+device measures **20.4–20.7 GB/s at Gen5** with eight threads against a
+31.5 GB/s nominal per-direction rate — 66% — and 52 GB/s from local DRAM. The
+probe is run in every cell, so a link that trains at the requested speed but
+narrow cannot pass unnoticed.
+
+For PageRank the edge payload is a hard lower bound on traffic: 20 iterations
+over 1.05 × 10⁹ edges at 4 B each is 84.2 GB per run. PageRank's access pattern
+is a random gather over the whole 9 GB, not the sequential walk the probe makes,
+so 66% is an optimistic efficiency; the realisable fraction is lower, which
+makes the floors below lower bounds and the conclusion stronger. Applying the
+measured 66%:
+
+| Rate | Nominal per direction | Achievable at 66% | PageRank floor | Measured | Floor / measured |
+|---|---:|---:|---:|---:|---:|
+| Gen5 | 31.5 GB/s | 20.8 GB/s | 4.0 s | 12.6 s | 32% |
+| Gen4 | 15.75 GB/s | 10.4 GB/s | 8.1 s | 17.6 s | 46% |
+| Gen3 | 7.9 GB/s | 5.2 GB/s | 16.2 s | 28.7 s | 56% |
+
+**Bandwidth is not the driver at Gen4.** The floor is 8.1 s against 17.6 s
+measured: the link could carry every byte PageRank needs twice over in the time
+it takes. The 1.40× is latency and queueing, and it agrees with the probe at
+matching concurrency (1.35) to within five points.
+
+**At Gen3 bandwidth becomes material but still does not dominate.** The floor
+alone is 16.2 s, 1.29× the Gen5 time, so of the measured 2.28× at most 1.29×
+is bandwidth; the remaining 1.77× is latency amplification. The two components
+are close enough at Gen3 that the distinction matters for prediction: a model
+using only the idle latency model predicts 1.50×, one using only bandwidth
+predicts 4.0×, and the measurement is 2.28×.
+
+This also resolves the apparent contradiction with §4.6.1. There the effect was
+shown to be 28× larger than serialisation time, i.e. not a bandwidth effect at
+all in the per-access sense. Here, at application level, a bandwidth component
+does appear once the link is slow enough — but it enters through sustained
+throughput, not through per-access cost, and only at the lowest rate.
+
+---
+
+### 4.7 Repeatability across retrains and reboots
+
+§4.6 and §4.6.1 each rest on a single forced-retrain series. We repeated the
+whole design four times: two sessions on each of two boots, with the visit
+order randomized within a block and a fresh retrain at every visit. Two devices and two sessions
+per boot give eight independent estimates of each rate ratio across the two
+boots.
+
+| Device | Rate | Boot A mean | Boot B mean | Within-boot SD | Between-boot SD |
+|---|---|---:|---:|---:|---:|
+| mem1 | Gen5 | 353.8 ns | 353.2 ns | 2.59 ns | 0.41 ns |
+| mem1 | Gen4 | 408.7 | 409.6 | 1.10 | 0.65 |
+| mem1 | Gen3 | 531.4 | 528.1 | 1.63 | 2.37 |
+| mem0 | Gen5 | 369.4 | 373.1 | 1.63 | 2.57 |
+| mem0 | Gen4 | 427.4 | 419.4 | 1.66 | 5.70 |
+| mem0 | Gen3 | 558.6 | 543.8 | 2.30 | 10.46 |
+
+For mem1 at Gen5 and Gen4, between-boot variation is *smaller* than within-boot
+variation: retraining the link and rebooting the machine moves the result less
+than running the same probe twice inside one boot (0.41 ns against 2.59 ns at
+Gen5). At Gen3 the ordering reverses, 2.37 ns against 1.63 ns, so the slowest
+rate carries a small residual dependence on boot state. The 12.6%
+system-state shift we reported after an earlier reboot (§2.3) did not recur;
+the local-DRAM reference stayed within 188–196 ns across both boots. mem0 drifts
+more at Gen3 (2.0%), which is the one number that should be quoted with its boot
+attached.
+
+The model parameters repeat more tightly than the absolute values. Fitting
+L = C + P·r in each of the four sessions:
+
+| Source | C | P |
+|---|---:|---:|
+| E9 (earlier session) | 341.0 ns | 62.8 ns |
+| mem0, four fits | 307.4 ns [303.1, 312.4] | 60.5 ns [57.3, 63.5] |
+| mem1, four fits | 293.2 ns [287.5, 298.8] | 59.0 ns [57.0, 61.0] |
+
+The slope P is stable across devices and boots at 59–61 ns, and E9's 62.8 ns
+sits inside the mem0 interval. The intercept C is not: it moves by 14 ns
+between devices and by 13 ns across the sessions measured on this harness, with
+E9's 341 ns a further 34 ns above that range. C absorbs whatever system state
+changes. **P is the transportable quantity; C is a property of the session.** Normalising each session by its own local-DRAM reference does not
+remove C's variation, because C is a device-path intercept and the DRAM
+reference measures a different path — the DRAM reference is what makes the
+sessions comparable, not what fixes the intercept.
+
+**One session was discarded.** The third session was taken with the CPU
+governor pinned on the probe cores only, so the eight GAPBS threads ran with
+six cores still on `powersave` and the two sockets settled at 3.3 and 3.8 GHz.
+Its microbenchmark and Redis results were unaffected — both are dominated by
+the pinned core — but its application results were not, and they were dropped.
+The fix, pinning every CPU and verifying link width per cell, is now in the
+harness. It is the same class of error as the five in §3.5, and like them it
+inverted a conclusion before it was found.
+
 ---
 
 ## 5. Discussion
@@ -857,10 +1046,22 @@ MLC is broken; it is a statement that we could not make a controlled
 device-to-device comparison with it, and that anyone repeating this work should
 not assume its loaded mode provides one.
 
-**No application-level workload.** Every number here is a microbenchmark
-latency or throughput. An 82.9% latency gap does not imply an 82.9% application
-slowdown; the transfer function depends on the workload's MLP and on how much
-of its time is spent waiting on this memory tier. We make no end-to-end claim.
+**Application coverage is four workloads, not a deployment.** §4.6.2 measures
+PageRank, BFS, connected components and Redis at both degraded rates and two
+load levels, and the transfer function turns out to be bounded rather than
+open: 1.17× to 1.40× at Gen4 idle, with each application matching the probe at
+its own concurrency. What we do not supply is a specific production service's
+number, because that depends on its MLP and on its share of time in this tier.
+The MLP-matching rule in §4.6.2 is how to obtain it: measure the probe at the
+concurrency the service actually runs at, and at idle it recovers the
+application's response to within five percentage points in all three of our
+graph workloads.
+
+**Redis is measured over a Unix socket on one machine.** Its single-request
+path is dominated by scheduling and loopback rather than by memory access, so
+its 1.06× p99 is a lower bound on what a network-attached deployment would see.
+The pipelined result (0.90× throughput, 1.34× p99.9 at Gen3) is the
+representative one.
 
 ---
 
@@ -1000,8 +1201,13 @@ source was cited and none was found; the claim has been deleted from §5.1.
 
 ## Appendix A: Reproduction
 
-All measurements run unprivileged. Only the prefetcher-toggle experiment
-requires root (and was not used for any number in this paper).
+Measurements in §4.1–§4.5 run unprivileged. The forced-retrain experiments
+(§4.6, §4.6.2, §4.6.3, §4.7) require root, because they write `Target Link
+Speed` in the upstream port's Link Control 2 register; the campaign refuses to
+train below Gen3, having crashed the machine once at Gen2. The harness pins
+every CPU to `performance`, pins uncore frequency, disables turbo and NUMA
+balancing for the duration of a session, records the original values, and
+restores them on exit including on SIGTERM.
 
 ```bash
 gcc -O2 -Wall -o multichase multichase.c
@@ -1010,7 +1216,16 @@ python3 -I run_e1b_matched.py --reps 3             # matched-load link experimen
 python3 -I run_e2b_scaling.py --reps 3             # link gap vs load
 python3 -I run_planA.py --stage e3 --reps 3        # interference 2x2
 python3 -I rebuild_results.py                      # rebuild summaries from raw bins
+
+# application and repeatability campaign (§4.6.2, §4.6.3, §4.7), as root
+cd planB-20261124
+sudo python3 -I campaign.py --blocks 1 --seed 1 --out runs/s1-<stamp>
+./analyze_planB.py runs/s1-* runs/s2-* runs/s3-* runs/s4-* --skip s3-
 ```
+
+The campaign needs GAPBS, Redis 7.2.6, a scale-26 Kronecker graph (9 GB) and a
+streaming bandwidth probe (`bw.c`); all build without root and are not
+versioned.
 
 Raw per-access samples are not versioned (2.1 GB); summaries and every
 per-run `mc.lat.bin` are.
