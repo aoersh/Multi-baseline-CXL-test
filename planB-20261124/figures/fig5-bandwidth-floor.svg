@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+<rect width="640" height="300" fill="#fcfcfb"/>
+<line x1="80.0" y1="28" x2="80.0" y2="238" stroke="#e2e1dc" stroke-width="1"/>
+<text x="80.0" y="256.0" text-anchor="middle" font-size="11" fill="#52514e">0</text>
+<line x1="148.8" y1="28" x2="148.8" y2="238" stroke="#e2e1dc" stroke-width="1"/>
+<text x="148.8" y="256.0" text-anchor="middle" font-size="11" fill="#52514e">5</text>
+<line x1="217.5" y1="28" x2="217.5" y2="238" stroke="#e2e1dc" stroke-width="1"/>
+<text x="217.5" y="256.0" text-anchor="middle" font-size="11" fill="#52514e">10</text>
+<line x1="286.2" y1="28" x2="286.2" y2="238" stroke="#e2e1dc" stroke-width="1"/>
+<text x="286.2" y="256.0" text-anchor="middle" font-size="11" fill="#52514e">15</text>
+<line x1="355.0" y1="28" x2="355.0" y2="238" stroke="#e2e1dc" stroke-width="1"/>
+<text x="355.0" y="256.0" text-anchor="middle" font-size="11" fill="#52514e">20</text>
+<line x1="423.8" y1="28" x2="423.8" y2="238" stroke="#e2e1dc" stroke-width="1"/>
+<text x="423.8" y="256.0" text-anchor="middle" font-size="11" fill="#52514e">25</text>
+<line x1="492.5" y1="28" x2="492.5" y2="238" stroke="#e2e1dc" stroke-width="1"/>
+<text x="492.5" y="256.0" text-anchor="middle" font-size="11" fill="#52514e">30</text>
+<line x1="80" y1="198.6" x2="520" y2="198.6" stroke="#e2e1dc" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="70" y="202.6" text-anchor="end" font-size="11" fill="#0b0b0b">Gen5</text>
+<line x1="80" y1="133.0" x2="520" y2="133.0" stroke="#e2e1dc" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="70" y="137.0" text-anchor="end" font-size="11" fill="#0b0b0b">Gen4</text>
+<line x1="80" y1="67.4" x2="520" y2="67.4" stroke="#e2e1dc" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="70" y="71.4" text-anchor="end" font-size="11" fill="#0b0b0b">Gen3</text>
+<line x1="80" y1="238" x2="520" y2="238" stroke="#52514e" stroke-width="1"/>
+<line x1="80" y1="28" x2="80" y2="238" stroke="#52514e" stroke-width="1"/>
+<text x="300" y="288" text-anchor="middle" font-size="12" fill="#0b0b0b">PageRank wall time (s), 20 iterations</text>
+<text transform="translate(16,133) rotate(-90)" text-anchor="middle" font-size="12" fill="#0b0b0b">Link rate</text>
+<rect x="80" y="183.6" width="55.7" height="30" fill="#1baf7a" rx="3"/>
+<rect x="137.7" y="183.6" width="115.9" height="30" fill="#2a78d6" rx="3"/>
+<text x="88" y="202.6" font-size="11" fill="#0b0b0b">4.0 s</text>
+<text x="147.7" y="202.6" font-size="11" fill="#ffffff">8.6 s</text>
+<text x="261.5" y="202.6" font-size="10" fill="#52514e">12.6 s</text>
+<rect x="80" y="118.0" width="111.3" height="30" fill="#1baf7a" rx="3"/>
+<rect x="193.3" y="118.0" width="129.5" height="30" fill="#2a78d6" rx="3"/>
+<text x="88" y="137.0" font-size="11" fill="#0b0b0b">8.1 s</text>
+<text x="203.3" y="137.0" font-size="11" fill="#ffffff">9.6 s</text>
+<text x="330.8" y="137.0" font-size="10" fill="#52514e">17.7 s</text>
+<rect x="80" y="52.4" width="221.9" height="30" fill="#1baf7a" rx="3"/>
+<rect x="303.9" y="52.4" width="171.0" height="30" fill="#2a78d6" rx="3"/>
+<text x="88" y="71.4" font-size="11" fill="#0b0b0b">16.1 s</text>
+<text x="313.9" y="71.4" font-size="11" fill="#ffffff">12.6 s</text>
+<text x="482.9" y="71.4" font-size="10" fill="#52514e">28.7 s</text>
+<line x1="86" y1="20" x2="104" y2="20" stroke="#1baf7a" stroke-width="2"/>
+<circle cx="95" cy="20" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>
+<text x="110" y="24" font-size="11" fill="#0b0b0b">bandwidth floor</text>
+<line x1="205.0" y1="20" x2="223.0" y2="20" stroke="#2a78d6" stroke-width="2"/>
+<circle cx="214.0" cy="20" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="229.0" y="24" font-size="11" fill="#0b0b0b">latency and queueing</text>
+</svg>

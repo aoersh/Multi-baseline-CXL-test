@@ -783,6 +783,8 @@ at K = 1 idle each time. Defining r = 32 / (rate in GT/s), so r = 1 at Gen5,
 | Gen4  |   16 | 2 | 463.1 | 466.7 | −0.8% |
 | Gen3  |    8 | 4 | 594.2 | 592.4 | +0.3% |
 
+*(The four-session repeat of this fit, with intervals on C and P, is in §4.7.)*
+
 All three points agree with the linear prediction to within 1%. C is the
 device-side latency independent of link rate; P = 62.8 ns is the per-halving
 overhead. P / 2.03 ns ≈ 31: the overhead equals roughly 31 serialisation times,
@@ -840,6 +842,10 @@ concurrency, not at idle:
 | BFS, 4-thread load | 1.48 | K = 8, four threads: 1.70 |
 | PageRank, 4-thread load | 1.62 | K = 8, four threads: 1.70 |
 
+![Application slowdown at the two degraded rates, 95% intervals. The dashed lines
+are the probe read at K = 1 idle (1.15) and at K = 8 with one competing thread
+(1.35); each application sits on the line for its own concurrency.](figures/fig4-app-transfer.svg)
+
 So the idle dependency-chain probe — the instrument a procurement check would
 use — reports 1.15 where the same device costs a PageRank run 1.40, a 22%
 understatement of the latency dimension alone, before bandwidth is considered
@@ -881,6 +887,10 @@ measured 66%:
 | Gen4 | 15.75 GB/s | 10.4 GB/s | 8.1 s | 17.6 s | 46% |
 | Gen3 | 7.9 GB/s | 5.2 GB/s | 16.2 s | 28.7 s | 56% |
 
+![PageRank wall time split into the bandwidth floor, the time the link must
+spend moving edge payload, and the remainder. The floor is a third of the
+measured time at Gen5 and 56% at Gen3.](figures/fig5-bandwidth-floor.svg)
+
 **Bandwidth is not the driver at Gen4.** The floor is 8.1 s against 17.6 s
 measured: the link could carry every byte PageRank needs twice over in the time
 it takes. The 1.40× is latency and queueing, and it agrees with the probe at
@@ -917,6 +927,11 @@ boots.
 | mem0 | Gen5 | 369.4 | 373.1 | 1.63 | 2.57 |
 | mem0 | Gen4 | 427.4 | 419.4 | 1.66 | 5.70 |
 | mem0 | Gen3 | 558.6 | 543.8 | 2.30 | 10.46 |
+
+![Standard deviation of per-access cost within a boot (blue) and between boots
+(orange), K = 1 idle. For mem1 the between-boot value falls below the
+within-boot value at Gen5 and Gen4; mem0 at Gen3 is the one pair that reverses
+strongly.](figures/fig6-repeatability.svg)
 
 For mem1 at Gen5 and Gen4, between-boot variation is *smaller* than within-boot
 variation: retraining the link and rebooting the machine moves the result less
