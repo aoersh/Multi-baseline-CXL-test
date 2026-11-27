@@ -65,6 +65,15 @@ def speed(bdf):
 def both_speed(d):
     return min(speed(d['port']), speed(d['ep']))
 
+def width(bdf):
+    try:
+        return int(open(f'/sys/bus/pci/devices/{bdf}/current_link_width').read())
+    except OSError:
+        return 0
+
+def both_width(d):
+    return min(width(d['port']), width(d['ep']))
+
 def force_rate(d, enc, gt, timeout=25):
     if DRY:
         log(f'DRY skip retrain {d["name"]} -> {gt} GT/s (currently {both_speed(d)})')
@@ -74,14 +83,23 @@ def force_rate(d, enc, gt, timeout=25):
     lc2 = (ORIG[d['port']][1] & ~0x000F) | enc | HASD
     write_reg(d['port'], LNKCTL2, lc2)
     write_reg(d['port'], LNKCTL, ORIG[d['port']][0] | RETRAIN)
-    t = time.time() + timeout
-    while time.time() < t:
-        cur = both_speed(d)
-        if (cur >= 31.9) if gt == 32.0 else (abs(cur - gt) < 0.1):
-            time.sleep(0.5)                      # let the link settle
+    for attempt in range(3):
+        t = time.time() + timeout
+        while time.time() < t:
+            cur = both_speed(d)
+            if (cur >= 31.9) if gt == 32.0 else (abs(cur - gt) < 0.1):
+                time.sleep(0.5)                  # let the link settle
+                break
+            time.sleep(0.25)
+        else:
+            log(f'FATAL {d["name"]} did not reach {gt} GT/s: {both_speed(d)}')
+        w = both_width(d)
+        if w >= ORIG.get('width', {}).get(d['name'], 1):
             return True
-        time.sleep(0.25)
-    log(f'FATAL {d["name"]} did not reach {gt} GT/s: {both_speed(d)}')
+        log(f'WARN {d["name"]} trained {gt} GT/s but only x{w} wide; retraining (attempt {attempt+1})')
+        write_reg(d['port'], LNKCTL, ORIG[d['port']][0] | RETRAIN)
+        time.sleep(3)
+    log(f'FATAL {d["name"]} stuck at x{both_width(d)} at {gt} GT/s')
 
 def restore_link(d):
     if DRY:
@@ -135,11 +153,14 @@ def set_knobs():
             raise SystemExit(f'cannot read link registers of {d["port"]}')
     ORIG['numa_balancing'] = open('/proc/sys/kernel/numa_balancing').read().strip()
     open('/proc/sys/kernel/numa_balancing', 'w').write('0')
-    for c in (0, 16):
-        p = Path(f'/sys/devices/system/cpu/cpu{c}/cpufreq/scaling_governor')
-        if p.exists():
-            ORIG[f'gov{c}'] = p.read_text().strip()
+    ORIG['gov'] = {}
+    for p in sorted(Path('/sys/devices/system/cpu').glob('cpu[0-9]*/cpufreq/scaling_governor')):
+        try:
+            ORIG['gov'][p.parts[-3]] = p.read_text().strip()
             p.write_text('performance')
+        except OSError:
+            pass
+    ORIG['width'] = {d['name']: both_width(d) for d in DEVICES}
     p = Path('/sys/devices/system/cpu/intel_pstate/no_turbo')
     if p.exists():
         ORIG['no_turbo'] = p.read_text().strip()
@@ -168,9 +189,11 @@ def restore_all():
     try:
         if 'numa_balancing' in ORIG:
             open('/proc/sys/kernel/numa_balancing', 'w').write(ORIG['numa_balancing'])
-        for c in (0, 16):
-            if f'gov{c}' in ORIG:
-                Path(f'/sys/devices/system/cpu/cpu{c}/cpufreq/scaling_governor').write_text(ORIG[f'gov{c}'])
+        for cpu, gov in ORIG.get('gov', {}).items():
+            try:
+                Path(f'/sys/devices/system/cpu/{cpu}/cpufreq/scaling_governor').write_text(gov)
+            except OSError:
+                pass
         if 'no_turbo' in ORIG:
             Path('/sys/devices/system/cpu/intel_pstate/no_turbo').write_text(ORIG['no_turbo'])
         for name, (mn, mx) in ORIG.get('uncore', {}).items():
@@ -293,6 +316,9 @@ def cell(d, rate_label, enc, gt, block, rep, do_apps):
     t0 = time.time()
     base = {'block': block, 'rep': rep, 'dry': DRY, 'rate': rate_label, 'gt': gt,
             'constructed_gt': gt, 'observed_gt': both_speed(d),
+            'observed_width': both_width(d), 'width_at_start': ORIG.get('width', {}).get(d['name']),
+            'gov_sample': [open(f'/sys/devices/system/cpu/cpu{c}/cpufreq/scaling_governor').read().strip()
+                           for c in (d['probe'], d['probe'] + 3) if Path(f'/sys/devices/system/cpu/cpu{c}/cpufreq/scaling_governor').exists()],
             'device': d['name'], 'node': d['node'], 'tag': tag,
             'session': RUNDIR.name, 'boot_id': snapshot()['boot_id']}
     recs = []

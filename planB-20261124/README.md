@@ -31,6 +31,15 @@ workload" limitation in §5.3.
   restored. Uncapped turbo is also turned off and uncore frequency is pinned
   (floor = ceiling); all original values are logged in the session snapshot and
   restored on exit, including on SIGTERM.
+- The governor is pinned to `performance` on **every** CPU. Writing it to the
+  probe CPU alone is not enough: GAPBS runs 8 threads and Redis clients run 4,
+  so the other cores stay on `powersave` and drift between boots. Measured on
+  2026-11-27: socket 0 sat at 3.3 GHz while socket 1 reached 3.8 GHz, a 30%
+  difference in GAPBS runtime with identical memory placement.
+- Every cell records `observed_width` against `width_at_start`. A link can
+  train at half width at the requested speed, which latency probes do not show
+  but bandwidth-bound applications do; `force_rate` retrains up to three times
+  rather than accept a narrow link.
 
 ## Layout
 
