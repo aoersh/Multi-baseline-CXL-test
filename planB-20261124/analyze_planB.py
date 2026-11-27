@@ -46,8 +46,15 @@ def main():
     ap.add_argument('sessions', nargs='+')
     ap.add_argument('--app', default='pr')
     ap.add_argument('--include-dry', action='store_true')
+    ap.add_argument('--skip', default='',
+                    help='comma-separated session-name substrings to drop, e.g. s3-')
     a = ap.parse_args()
     recs = load(a.sessions, a.include_dry)
+    for pat in [x for x in a.skip.split(',') if x]:
+        dropped = {r['_session'] for r in recs if pat in r['_session']}
+        recs = [r for r in recs if pat not in r['_session']]
+        if dropped:
+            print(f'skipped {sorted(dropped)}')
     if not recs:
         sys.exit('no records (dry runs are excluded on purpose)')
     print(f'sessions: {sorted({r["_session"] for r in recs})}')
@@ -149,6 +156,18 @@ def main():
         m, lo, hi = st.mean(v), *boot_ci(v)
         print(f'{label:18} {pair:9} {fmt(m,lo,hi,len(v),"x")}')
 
+    # ---- bandwidth per rate ----
+    bwv = defaultdict(list)
+    for r in recs:
+        if r['kind'] == 'bw' and r.get('gbps'):
+            bwv[(r['device'], r['rate'])].append(r['gbps'])
+    if bwv:
+        print('\n== achievable streaming read bandwidth (GB/s, 8 threads) ==')
+        for k in sorted(bwv):
+            v = bwv[k]
+            m, lo, hi = st.mean(v), *boot_ci(v)
+            print(f'{k[0]:6} {k[1]:5} {fmt(m,lo,hi,len(v),"")}')
+
     # ---- dispersion: within a link state vs between cells ----
     print('\n== variance split (relative SD), K=1 idle, per device/rate ==')
     for dev in sorted({r['device'] for r in recs}):
@@ -158,6 +177,22 @@ def main():
                  and r['k'] == 1 and r['load_threads'] == 0 and r['ns_per_access']]
             if len(v) > 1:
                 print(f'{dev:6} {rate:5} mean={st.mean(v):.2f} ns  between-cell CV={100*st.stdev(v)/st.mean(v):.2f}%  n={len(v)}')
+
+    # ---- repeatability: split by boot ----
+    print('\n== repeatability: within-boot vs between-boot (K=1 idle) ==')
+    print(f'{"device":6} {"rate":5}  {"per-boot means":>28}  {"within SD":>9} {"between SD":>10}')
+    by = defaultdict(lambda: defaultdict(list))
+    for r in recs:
+        if r['kind'] == 'micro' and r['k'] == 1 and r['load_threads'] == 0 and r['ns_per_access']:
+            by[(r['device'], r['rate'])][r.get('boot_id', '?')].append(r['ns_per_access'])
+    for k in sorted(by):
+        boots = by[k]
+        means = [st.mean(v) for v in boots.values()]
+        within = [st.stdev(v) * (len(v) - 1) for v in boots.values() if len(v) > 1]
+        dof = sum(len(v) - 1 for v in boots.values())
+        pooled = (sum(within) / dof) ** 0.5 if dof else float('nan')
+        between = st.stdev(means) if len(means) > 1 else float('nan')
+        print(f'{k[0]:6} {k[1]:5}  {" ".join(f"{m:.1f}" for m in means):>28}  {pooled:9.2f} {between:10.2f}')
 
 if __name__ == '__main__':
     main()

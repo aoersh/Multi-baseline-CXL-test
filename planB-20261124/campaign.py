@@ -21,6 +21,7 @@ GAPBS = Path('/home/hjy/tools/src-planB/gapbs')
 GRAPH = Path('/home/hjy/tools/src-planB/graphs/kron26.sg')
 REDIS = Path('/home/hjy/tools/src-planB/redis/src')
 LUA = Path(__file__).resolve().parent / 'fill.lua'
+BW = Path(__file__).resolve().parent / 'bw'
 
 LNKCTL, LNKCTL2, RETRAIN, HASD = 'CAP_EXP+10.w', 'CAP_EXP+30.w', 0x20, 0x0400
 RATES = [('gen5', 5, 32.0), ('gen4', 4, 16.0), ('gen3', 3, 8.0)]
@@ -255,6 +256,24 @@ def micro(d, k, load_cpus, tag):
         log(f'WARN no ns_per_access in {tag}')
     return rec
 
+def bwprobe(d, tag):
+    """Achievable streaming read bandwidth at this negotiated rate.
+
+    The latency probe cannot see a narrow or degraded link. PR and BFS move
+    far more bytes per unit compute than the chase probe does, so this is the
+    control that separates the latency and bandwidth components of an
+    application slowdown.
+    """
+    cpus = ','.join(str(c) for c in d['pool'][:8])
+    p = subprocess.run(['numactl', f'--physcpubind={cpus}', f'--membind={d["node"]}',
+                        str(BW), '4', '8'], capture_output=True, text=True, timeout=600)
+    m = re.search(r'BWRESULT gb=(\d+) seconds=([\d.]+) gbps=([\d.]+)', p.stdout)
+    if not m:
+        log(f'WARN bandwidth probe produced no result in {tag}')
+        return None
+    return {'kind': 'bw', 'device': d['name'], 'gb': int(m.group(1)),
+            'seconds': float(m.group(2)), 'gbps': float(m.group(3))}
+
 def gapbs(d, app, args, threads, tag):
     env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_PROC_BIND='true',
                OMP_PLACES='{' + '},{'.join(map(str, [d['probe'] + i for i in range(threads)])) + '}')
@@ -330,6 +349,9 @@ def cell(d, rate_label, enc, gt, block, rep, do_apps):
     recs.append(micro(d, 1, [], tag + '-k1-l0'))
     for nl in LOADS[1:]:
         recs.append(micro(d, 8, d['pool'][:nl], f'{tag}-k8-l{nl}'))
+    b = bwprobe(d, tag + '-bw')
+    if b:
+        recs.append(b)
     if do_apps:
         for app, a in (('pr', ['-i', '20', '-t', '1e-4', '-n', '4']), ('cc', ['-n', '8']), ('bfs', ['-n', '16'])):
             with Load([], d['node']):
