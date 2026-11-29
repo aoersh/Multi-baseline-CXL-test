@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Is the Gen4 device slow because the link is narrow, or because the device
+is at its service limit?
+
+The paper's §4.4 currently says this cannot be answered, because the only
+multi-core bandwidth numbers available were unreliable. The CXL PMU closes
+that gap: it is a device-scoped counter covering traffic on that device from
+every CPU, so aggregate access rate (measured by the probe) and device-side
+work (measured by the counter) become independent quantities.
+
+Three steps:
+  calibrate  attribution (does mem0's counter move when only mem1 is used?),
+             granularity (counts per 64 B access), and window scoping.
+  sweep      for each negotiated rate and thread count, measure probe access
+             rate and device counters over the same window.
+  report     link-limited and device-limited predict different shapes; print
+             the discriminating quantities.
+
+Run as root:  sudo python3 -I saturate.py --stage all --out runs/sat-<stamp>
+"""
+import argparse, json, os, re, signal, subprocess, sys, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+PLANB = ROOT.parent / 'planB-20261124'
+sys.path.insert(0, str(PLANB))
+import campaign as C            # retrain, knobs, device map
+
+MC = C.MC
+READER = ROOT / 'cxlcount'
+SAMPLE_N = 60_000_000           # ~6 s per probe run at K=8, so the probe
+                                # outlives warm-up + counter window
+WARMUP_S = 2.0
+WINDOW_S = 2.5
+THREADS = [1, 2, 4, 8, 16]
+OUT = None
+
+
+def log(m):
+    line = f'{time.strftime("%H:%M:%S")} {m}'
+    print(line, flush=True)
+    with open(OUT / 'sat.log', 'a') as f:
+        f.write(line + '\n')
+
+
+def emit(rec):
+    rec['ts'] = time.time()
+    with open(OUT / 'results.jsonl', 'a') as f:
+        f.write(json.dumps(rec) + '\n')
+
+
+def read_counters(secs=WINDOW_S):
+    p = subprocess.run([str(READER), str(secs)], capture_output=True, text=True)
+    out = {}
+    for line in p.stdout.splitlines():
+        f = line.split()
+        if len(f) == 4:
+            out[(f[0], f[1])] = {'count': int(f[2]), 'rate': float(f[3])}
+    if not out:
+        log(f'FATAL counter reader returned nothing: {p.stderr.strip()}')
+    return out
+
+
+def run_probes(dev, nthreads, tag, samples=SAMPLE_N):
+    """Start nthreads independent K=8 probes bound to the device's socket."""
+    cpus = dev['pool'][:nthreads]
+    procs = []
+    for c in cpus:
+        d = OUT / 'micro' / f'{tag}-cpu{c}'
+        d.mkdir(parents=True, exist_ok=True)
+        fh = open(d / 'stdout.txt', 'w')
+        procs.append((subprocess.Popen(
+            ['numactl', f'--physcpubind={c}', f'--membind={dev["node"]}',
+             str(MC), '--size-mb', '1024', '--stride', '64', '--k', '8',
+             '--samples', str(samples), '--label', str(d / 'mc')],
+            stdout=fh, stderr=subprocess.STDOUT), fh, d))
+    return procs
+
+
+def stop_probes(procs):
+    """Collect only this cell's probes; an earlier cell's output must not be
+    counted twice."""
+    rates, lat, alive = [], [], 0
+    for p, fh, d in procs:
+        if p.poll() is None:
+            alive += 1
+        try:
+            p.wait(timeout=180)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        fh.close()
+    for _, _, d in procs:
+        t = (d / 'stdout.txt').read_text()
+        m = re.search(r'accesses_per_second ([\d.]+)', t)
+        n = re.search(r'ns_per_access ([\d.]+)', t)
+        if m:
+            rates.append(float(m.group(1)))
+        if n:
+            lat.append(float(n.group(1)))
+    return rates, lat, alive
+
+
+def cell(dev, rate_label, nthreads):
+    """One measurement: T probes running, counters read over the same window."""
+    tag = f'{dev["name"]}-{rate_label}-t{nthreads}'
+    procs = run_probes(dev, nthreads, tag)
+    time.sleep(WARMUP_S)
+    counters = read_counters(WINDOW_S)
+    rates, lat, alive = stop_probes(procs)
+    agg = sum(rates) if rates else 0.0
+    rec = {'kind': 'sweep', 'device': dev['name'], 'node': dev['node'],
+           'rate': rate_label, 'threads': nthreads, 'tag': tag,
+           'probe_rates': rates, 'aggregate_access_per_s': agg,
+           'probes_alive_at_window_end': alive,
+           'ns_per_access': sum(lat) / len(lat) if lat else None,
+           'counters': {f'{k[0]}|{k[1]}': v for k, v in counters.items()},
+           'window_s': WINDOW_S, 'samples_per_thread': SAMPLE_N}
+    if alive == 0:
+        log(f'WARN {tag}: no probe was still running when the window closed')
+    for name in ('mem0', 'mem1'):
+        rd = counters.get((f'cxl_pmu_{name}.0', 'm2s_req_memrd'), {}).get('rate')
+        cas = counters.get((f'cxl_pmu_{name}.0', 'ddr_casrd'), {}).get('rate')
+        if rd is not None:
+            rec[f'{name}_req_per_s'] = rd
+            rec[f'{name}_line_gbps'] = rd * 64 / 1e9
+        if cas is not None:
+            rec[f'{name}_ddr_casrd_per_s'] = cas
+    emit(rec)
+    log(f'{rec["device"]:5} {rate_label:5} T={nthreads:2d} '
+        f'probe={agg*1e-6:.2f} M/s '
+        f'm2s_mem0={rec.get("mem0_line_gbps", 0):.2f} GB/s '
+        f'm2s_mem1={rec.get("mem1_line_gbps", 0):.2f} GB/s')
+    return rec
+
+
+def calibrate():
+    """Attribution, granularity and window scoping, on the current link state."""
+    log('calibration: attribution and granularity (256 MB ring, 2 M accesses)')
+    for dev in C.DEVICES:
+        d = OUT / 'calib' / dev['name']
+        d.mkdir(parents=True, exist_ok=True)
+        # multiprocess reader alongside a single-thread probe
+        p = subprocess.Popen(['numactl', f'--physcpubind={dev["probe"]}',
+                              f'--membind={dev["node"]}', str(MC),
+                              '--size-mb', '256', '--stride', '64', '--k', '1',
+                              '--samples', '2000000', '--label', str(d / 'mc')],
+                             stdout=open(d / 'stdout.txt', 'w'),
+                             stderr=subprocess.STDOUT)
+        time.sleep(0.5)
+        counters = read_counters(2.0)
+        p.wait(timeout=120)
+        txt = (d / 'stdout.txt').read_text()
+        acc = re.search(r'total_accesses (\d+)', txt)
+        acc = int(acc.group(1)) if acc else 0
+        rec = {'kind': 'calib', 'device': dev['name'], 'accesses': acc,
+               'counters': {f'{k[0]}|{k[1]}': v for k, v in counters.items()}}
+        emit(rec)
+        for name in ('mem0', 'mem1'):
+            rd = counters.get((f'cxl_pmu_{name}.0', 'm2s_req_memrd'), {}).get('rate')
+            log(f'  {dev["name"]} probe -> {name}: m2s_req_memrd {rd or 0:.0f}/s')
+
+
+def sweep():
+    """Thread sweep per (device, rate)."""
+    rng = random_order()
+    for dev_name in ('mem1', 'mem0'):
+        dev = next(d for d in C.DEVICES if d['name'] == dev_name)
+        for label, enc, gt in rng:
+            C.force_rate(dev, enc, gt)
+            time.sleep(1)
+            for t in THREADS:
+                cell(dev, label, t)
+
+
+def random_order():
+    import random
+    r = list(C.RATES)
+    random.shuffle(r)
+    return r
+
+
+def main():
+    global OUT, THREADS
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--stage', choices=['calibrate', 'sweep', 'all'], default='all')
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--dry', action='store_true')
+    ap.add_argument('--threads', default=','.join(map(str, THREADS)))
+    a = ap.parse_args()
+    THREADS = [int(x) for x in a.threads.split(',')]
+    OUT = Path(a.out).resolve()
+    (OUT / 'micro').mkdir(parents=True, exist_ok=True)
+    C.RUNDIR = OUT          # campaign's log() writes into RUNDIR
+    if a.dry:
+        C.DRY = True
+    elif os.geteuid() != 0:
+        sys.exit('must run as root (setpci + perf counters)')
+
+    def bye(*_):
+        try:
+            C.restore_all()
+        finally:
+            sys.exit(1)
+    signal.signal(signal.SIGTERM, bye)
+
+    try:
+        if not a.dry:
+            C.set_knobs()
+        emit({'kind': 'start', 'snapshot': C.snapshot()})
+        if a.stage in ('calibrate', 'all'):
+            calibrate()
+        if a.stage in ('sweep', 'all'):
+            sweep()
+        emit({'kind': 'end', 'snapshot': C.snapshot()})
+    finally:
+        C.restore_all()
+
+
+if __name__ == '__main__':
+    main()

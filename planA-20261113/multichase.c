@@ -21,6 +21,9 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#include <sys/ioctl.h>
+#include <sys/syscall.h>
+#include <linux/perf_event.h>
 
 static double now_ns(void)
 {
@@ -46,9 +49,90 @@ struct opt {
     size_t samples;      /* total accesses, split evenly across K lanes */
     int    k;            /* number of independent chains = MLP */
     int    trace;
+    int    pmu;          /* read CXL device counters inside the measure window */
     unsigned seed;
     const char *label;
 };
+
+/* ---- per-device CXL counters, scoped to the measure window ---- */
+#define MAX_PMU 32
+static struct { int fd; const char *dev; const char *ev; } pmu_ev[MAX_PMU];
+static int pmu_n;
+
+static int read_sys_u64(const char *path, uint64_t *out)
+{
+    FILE *f = fopen(path, "r");
+    char buf[128];
+    if (!f)
+        return 0;
+    if (!fgets(buf, sizeof buf, f)) { fclose(f); return 0; }
+    fclose(f);
+    char *eq = strchr(buf, '=');
+    char *v = eq ? eq + 1 : buf;
+    while (*v == ' ')
+        v++;
+    *out = strtoull(v, NULL, 0);
+    return 1;
+}
+
+/* The CXL PMU is a device-scoped uncore PMU: events are opened with pid=-1
+ * and an explicit CPU from the PMU's cpumask, so the counts cover traffic on
+ * that device from every CPU, not just this process. They are read only
+ * around the timed loop; a whole-process perf stat also covers the seconds of
+ * ring initialisation, which dominates the count and made an earlier attempt
+ * unusable. */
+static void pmu_init(void)
+{
+    static const char *devs[] = { "cxl_pmu_mem0.0", "cxl_pmu_mem1.0" };
+    static const char *evs[] = { "clock_ticks", "ddr_casrd", "ddr_caswr",
+                                 "m2s_req_memrd", "m2s_rwd_memwr", "s2m_ndr_cmp" };
+    char path[256];
+    for (size_t d = 0; d < sizeof devs / sizeof *devs; d++) {
+        uint64_t type;
+        snprintf(path, sizeof path, "/sys/bus/event_source/devices/%s/type", devs[d]);
+        if (!read_sys_u64(path, &type))
+            continue;
+        for (size_t e = 0; e < sizeof evs / sizeof *evs; e++) {
+            uint64_t cfg;
+            snprintf(path, sizeof path, "/sys/bus/event_source/devices/%s/events/%s",
+                     devs[d], evs[e]);
+            if (!read_sys_u64(path, &cfg))
+                continue;
+            struct perf_event_attr a;
+            memset(&a, 0, sizeof a);
+            a.type = (uint32_t)type;
+            a.size = sizeof a;
+            a.config = cfg;
+            a.disabled = 1;
+            int fd = (int)syscall(__NR_perf_event_open, &a, -1, 0, -1, 0);
+            if (fd >= 0 && pmu_n < MAX_PMU) {
+                pmu_ev[pmu_n].fd = fd;
+                pmu_ev[pmu_n].dev = devs[d];
+                pmu_ev[pmu_n].ev = evs[e];
+                pmu_n++;
+            }
+        }
+    }
+    if (pmu_n == 0)
+        fprintf(stderr, "# pmu: no counters opened (root required)\n");
+}
+
+static void pmu_ctl(int cmd)
+{
+    for (int i = 0; i < pmu_n; i++)
+        ioctl(pmu_ev[i].fd, cmd, 0);
+}
+
+static void pmu_report(void)
+{
+    for (int i = 0; i < pmu_n; i++) {
+        uint64_t v = 0;
+        if (read(pmu_ev[i].fd, &v, sizeof v) == (ssize_t)sizeof v)
+            printf("# pmu %s %s %llu\n", pmu_ev[i].dev, pmu_ev[i].ev,
+                   (unsigned long long)v);
+        close(pmu_ev[i].fd);
+    }
+}
 
 /* One round of a 64-bit xorshift; used for the deterministic shuffle. */
 static inline uint64_t xorshift(uint64_t *s)
@@ -62,7 +146,7 @@ static inline uint64_t xorshift(uint64_t *s)
 
 int main(int argc, char **argv)
 {
-    struct opt o = {256, 64, 2000000, 1, 0, 20261113u, "run"};
+    struct opt o = {256, 64, 2000000, 1, 0, 0, 20261113u, "run"};
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--size-mb") && i + 1 < argc)
             o.size_mb = strtoul(argv[++i], NULL, 10);
@@ -74,6 +158,8 @@ int main(int argc, char **argv)
             o.k = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--trace"))
             o.trace = 1;
+        else if (!strcmp(argv[i], "--pmu"))
+            o.pmu = 1;
         else if (!strcmp(argv[i], "--seed") && i + 1 < argc)
             o.seed = (unsigned)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--label") && i + 1 < argc)
@@ -210,6 +296,11 @@ int main(int argc, char **argv)
      * for lane l depends on round r's store to p[l], so lanes are serial
      * but rounds are not: in-flight loads = K by construction.
      */
+    if (o.pmu) {
+        pmu_init();
+        pmu_ctl(PERF_EVENT_IOC_RESET);
+        pmu_ctl(PERF_EVENT_IOC_ENABLE);
+    }
     double m0 = now_ns();
     size_t rounds = 0;
     for (size_t it = 0; it < per_lane_samples; it++) {
@@ -224,6 +315,10 @@ int main(int argc, char **argv)
         rounds++;
     }
     double m1 = now_ns();
+    if (o.pmu) {
+        pmu_ctl(PERF_EVENT_IOC_DISABLE);
+        pmu_report();
+    }
     double secs = (m1 - m0) / 1e9;
     size_t done = rounds * (size_t)o.k;
     /* Absolute monotonic window, so out-of-process samplers (perf) can keep

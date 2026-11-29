@@ -1,0 +1,7 @@
+12:00:40 calibration: attribution and granularity (256 MB ring, 2 M accesses)
+12:00:40 FATAL counter reader returned nothing: no counters opened (root required)
+12:00:41   mem0 probe -> mem0: m2s_req_memrd 0/s
+12:00:41   mem0 probe -> mem1: m2s_req_memrd 0/s
+12:00:42 FATAL counter reader returned nothing: no counters opened (root required)
+12:00:42   mem1 probe -> mem0: m2s_req_memrd 0/s
+12:00:42   mem1 probe -> mem1: m2s_req_memrd 0/s

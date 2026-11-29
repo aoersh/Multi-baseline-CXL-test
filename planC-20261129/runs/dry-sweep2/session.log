@@ -1,0 +1,7 @@
+12:04:21 DRY skip retrain mem1 -> 8.0 GT/s (currently 32.0)
+12:04:31 DRY skip retrain mem1 -> 32.0 GT/s (currently 32.0)
+12:04:41 DRY skip retrain mem1 -> 16.0 GT/s (currently 32.0)
+12:04:51 DRY skip retrain mem0 -> 8.0 GT/s (currently 32.0)
+12:05:02 DRY skip retrain mem0 -> 32.0 GT/s (currently 32.0)
+12:05:12 DRY skip retrain mem0 -> 16.0 GT/s (currently 32.0)
+12:05:22 DRY skip restore; links {"mem0": {"port": 32.0, "ep": 32.0}, "mem1": {"port": 32.0, "ep": 32.0}}

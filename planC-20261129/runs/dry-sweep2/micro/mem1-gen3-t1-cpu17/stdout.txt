@@ -1,0 +1,7 @@
+# label /home/hjy/tools/experiments/cxl-tail-20261109/planC-20261129/runs/dry-sweep2/micro/mem1-gen3-t1-cpu17/mc size_mb 1024 stride 64 k 8 nodes_per_ring 16777216 samples 60000000 per_lane_samples 7500000 tsc_ghz 2.299975
+# init_seconds 1.153
+# numa_maps:7e27f831d000 N3=32770
+# numa_maps:7e280e800000 N3=262144
+# window 162557.549794467 162560.516614837
+# measure_seconds 2.967 rounds 7500000 total_accesses 60000000 accesses_per_second 20223671 ns_per_access 49.45
+# summary rounds 7500000 k 8 mean_round_cycles 877.85 mean_round_ns 381.68 ns_per_access 47.71 sub32_pct 0.0000 max_round_cycles 95610
