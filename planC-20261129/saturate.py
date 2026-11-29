@@ -28,12 +28,16 @@ import campaign as C            # retrain, knobs, device map
 
 MC = C.MC
 READER = ROOT / 'cxlcount'
-SAMPLE_N = 60_000_000           # ~6 s per probe run at K=8, so the probe
-                                # outlives warm-up + counter window
+SAMPLE_N = 200_000_000          # at the slowest per-probe rate seen (T=16,
+                                # ~9.5 M/s) this is 21 s, so every probe is
+                                # still running through warm-up + window. At
+                                # 60M the 16-thread probes ended inside the
+                                # window and the counters under-read by 40%.
 WARMUP_S = 2.0
 WINDOW_S = 2.5
 THREADS = [1, 2, 4, 8, 16]
 OUT = None
+PMUMAP = {}
 
 
 def log(m):
@@ -58,6 +62,28 @@ def read_counters(secs=WINDOW_S):
             out[(f[0], f[1])] = {'count': int(f[2]), 'rate': float(f[3])}
     if not out:
         log(f'FATAL counter reader returned nothing: {p.stderr.strip()}')
+    return out
+
+
+def pmu_map():
+    """Device name -> PMU event-source name, resolved from the PCI address.
+
+    The CXL memdev numbering, and therefore the PMU instance name, is not
+    stable across boots. On one boot the kernel's mem0 was the node-2 device;
+    on another it was the node-3 device. Keying on the instance name silently
+    attributes one device's traffic to the other, which is exactly the error
+    this experiment exists to avoid. Resolve through the PCI address that the
+    pmu_memX.Y device hangs under, and record the result in every session.
+    """
+    out = {}
+    for p in Path('/sys/bus/cxl/devices').glob('pmu_mem*'):
+        try:
+            pci = str(p.resolve()).split('/')[-2]
+        except OSError:
+            continue
+        for d in C.DEVICES:
+            if pci == d['ep']:
+                out[d['name']] = p.name.replace('pmu_', 'cxl_pmu_')
     return out
 
 
@@ -117,9 +143,14 @@ def cell(dev, rate_label, nthreads):
            'window_s': WINDOW_S, 'samples_per_thread': SAMPLE_N}
     if alive == 0:
         log(f'WARN {tag}: no probe was still running when the window closed')
+    pm = PMUMAP
+    rec['pmu_map'] = pm
     for name in ('mem0', 'mem1'):
-        rd = counters.get((f'cxl_pmu_{name}.0', 'm2s_req_memrd'), {}).get('rate')
-        cas = counters.get((f'cxl_pmu_{name}.0', 'ddr_casrd'), {}).get('rate')
+        inst = pm.get(name)
+        if not inst:
+            continue
+        rd = counters.get((inst, 'm2s_req_memrd'), {}).get('rate')
+        cas = counters.get((inst, 'ddr_casrd'), {}).get('rate')
         if rd is not None:
             rec[f'{name}_req_per_s'] = rd
             rec[f'{name}_line_gbps'] = rd * 64 / 1e9
@@ -152,12 +183,16 @@ def calibrate():
         txt = (d / 'stdout.txt').read_text()
         acc = re.search(r'total_accesses (\d+)', txt)
         acc = int(acc.group(1)) if acc else 0
-        rec = {'kind': 'calib', 'device': dev['name'], 'accesses': acc,
+        rec = {'kind': 'calib', 'device': dev['name'], 'node': dev['node'],
+               'accesses': acc, 'pmu_map': PMUMAP,
                'counters': {f'{k[0]}|{k[1]}': v for k, v in counters.items()}}
         emit(rec)
-        for name in ('mem0', 'mem1'):
-            rd = counters.get((f'cxl_pmu_{name}.0', 'm2s_req_memrd'), {}).get('rate')
-            log(f'  {dev["name"]} probe -> {name}: m2s_req_memrd {rd or 0:.0f}/s')
+        log(f'  probe on {dev["name"]} (node {dev["node"]}); counters:')
+        for inst, ev in [('cxl_pmu_mem0.0', 'm2s_req_memrd'),
+                         ('cxl_pmu_mem1.0', 'm2s_req_memrd')]:
+            rd = counters.get((inst, ev), {}).get('rate') or 0
+            who = next((n for n, i in PMUMAP.items() if i == inst), '?')
+            log(f'     {inst} (= {who}): {rd:>12.0f}/s')
 
 
 def sweep():
@@ -180,7 +215,7 @@ def random_order():
 
 
 def main():
-    global OUT, THREADS
+    global OUT, THREADS, PMUMAP
     ap = argparse.ArgumentParser()
     ap.add_argument('--stage', choices=['calibrate', 'sweep', 'all'], default='all')
     ap.add_argument('--out', required=True)
@@ -191,6 +226,12 @@ def main():
     OUT = Path(a.out).resolve()
     (OUT / 'micro').mkdir(parents=True, exist_ok=True)
     C.RUNDIR = OUT          # campaign's log() writes into RUNDIR
+    PMUMAP = pmu_map()
+    log('PMU instance -> device, resolved from PCI address: '
+        + json.dumps(PMUMAP, sort_keys=True))
+    if len(PMUMAP) != len(C.DEVICES):
+        log('FATAL could not resolve every PMU instance; counters would be '
+            'attributed to the wrong device')
     if a.dry:
         C.DRY = True
     elif os.geteuid() != 0:
