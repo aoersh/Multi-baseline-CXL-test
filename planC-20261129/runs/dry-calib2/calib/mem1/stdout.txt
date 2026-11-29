@@ -1,6 +1,0 @@
-# label /home/hjy/tools/experiments/cxl-tail-20261109/planC-20261129/runs/dry-calib2/calib/mem1/mc size_mb 256 stride 64 k 1 nodes_per_ring 4194304 samples 2000000 per_lane_samples 2000000 tsc_ghz 2.299975
-# init_seconds 0.287
-# numa_maps:72c65ec00000 N3=65536
-# window 162375.185622604 162375.734590116
-# measure_seconds 0.549 rounds 2000000 total_accesses 2000000 accesses_per_second 3643203 ns_per_access 274.48
-# summary rounds 2000000 k 1 mean_round_cycles 599.28 mean_round_ns 260.56 ns_per_access 260.56 sub32_pct 0.0018 max_round_cycles 47220
