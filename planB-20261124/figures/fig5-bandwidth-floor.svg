@@ -24,20 +24,20 @@
 <line x1="80" y1="28" x2="80" y2="238" stroke="#52514e" stroke-width="1"/>
 <text x="300" y="288" text-anchor="middle" font-size="12" fill="#0b0b0b">PageRank wall time (s), 20 iterations</text>
 <text transform="translate(16,133) rotate(-90)" text-anchor="middle" font-size="12" fill="#0b0b0b">Link rate</text>
-<rect x="80" y="183.6" width="55.7" height="30" fill="#1baf7a" rx="3"/>
-<rect x="137.7" y="183.6" width="115.9" height="30" fill="#2a78d6" rx="3"/>
-<text x="88" y="202.6" font-size="11" fill="#0b0b0b">4.0 s</text>
-<text x="147.7" y="202.6" font-size="11" fill="#ffffff">8.6 s</text>
+<rect x="80" y="183.6" width="52.5" height="30" fill="#1baf7a" rx="3"/>
+<rect x="134.5" y="183.6" width="119.0" height="30" fill="#2a78d6" rx="3"/>
+<text x="88" y="202.6" font-size="11" fill="#0b0b0b">3.8 s</text>
+<text x="144.5" y="202.6" font-size="11" fill="#ffffff">8.8 s</text>
 <text x="261.5" y="202.6" font-size="10" fill="#52514e">12.6 s</text>
-<rect x="80" y="118.0" width="111.3" height="30" fill="#1baf7a" rx="3"/>
-<rect x="193.3" y="118.0" width="129.5" height="30" fill="#2a78d6" rx="3"/>
-<text x="88" y="137.0" font-size="11" fill="#0b0b0b">8.1 s</text>
-<text x="203.3" y="137.0" font-size="11" fill="#ffffff">9.6 s</text>
+<rect x="80" y="118.0" width="93.0" height="30" fill="#1baf7a" rx="3"/>
+<rect x="175.0" y="118.0" width="147.8" height="30" fill="#2a78d6" rx="3"/>
+<text x="88" y="137.0" font-size="11" fill="#0b0b0b">6.8 s</text>
+<text x="185.0" y="137.0" font-size="11" fill="#ffffff">10.9 s</text>
 <text x="330.8" y="137.0" font-size="10" fill="#52514e">17.7 s</text>
-<rect x="80" y="52.4" width="221.9" height="30" fill="#1baf7a" rx="3"/>
-<rect x="303.9" y="52.4" width="171.0" height="30" fill="#2a78d6" rx="3"/>
-<text x="88" y="71.4" font-size="11" fill="#0b0b0b">16.1 s</text>
-<text x="313.9" y="71.4" font-size="11" fill="#ffffff">12.6 s</text>
+<rect x="80" y="52.4" width="173.7" height="30" fill="#1baf7a" rx="3"/>
+<rect x="255.7" y="52.4" width="219.1" height="30" fill="#2a78d6" rx="3"/>
+<text x="88" y="71.4" font-size="11" fill="#0b0b0b">12.6 s</text>
+<text x="265.7" y="71.4" font-size="11" fill="#ffffff">16.1 s</text>
 <text x="482.9" y="71.4" font-size="10" fill="#52514e">28.7 s</text>
 <line x1="86" y1="20" x2="104" y2="20" stroke="#1baf7a" stroke-width="2"/>
 <circle cx="95" cy="20" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>

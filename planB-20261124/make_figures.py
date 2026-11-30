@@ -21,7 +21,10 @@ from make_figures import Svg, BLUE, ORANGE, AQUA, INK, INK2, MUTED, GRID  # noqa
 
 RATES = ('gen5', 'gen4', 'gen3')
 NOMINAL = {'gen5': 31.5, 'gen4': 15.75, 'gen3': 7.9}   # GB/s per direction
-EFFICIENCY = 0.66          # measured achievable / nominal, 8 threads, Gen5
+# Measured ceiling per rate, §4.4: peak aggregate access rate on the device's
+# own socket times the calibrated 144.1 B/access, from the saturation sweep.
+# Replaces the earlier nominal x constant-efficiency estimate.
+CEILING = {'gen5': 22.02, 'gen4': 12.44, 'gen3': 6.66}
 EDGES = 1051923236
 ITERATIONS = 20
 B = 10000
@@ -156,7 +159,7 @@ def fig_bandwidth(out):
     rows = []
     for rt in RATES:
         measured = st.mean(pr[rt])
-        floor = traffic / (NOMINAL[rt] * EFFICIENCY)
+        floor = traffic / CEILING[rt]
         rows.append((rt, floor, measured - floor, measured))
     s = Svg(640, 300, pad_l=80, pad_r=120, pad_b=62)
     x0, x1 = 0, 32

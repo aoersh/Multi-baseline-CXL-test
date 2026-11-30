@@ -1,6 +1,6 @@
 # Silent Link Degradation in CXL Memory: Idle-Latency Evaluation Misstates Its Cost
 
-*Draft v5 — 2026-11-27. Target: ICPE Research Track.*
+*Draft v6 — 2026-11-30. Target: ICPE Research Track.*
 
 *v1 (2026-11-17)*: initial draft. *v2 (2026-11-19)*: three figures added, K=16
 load sweep integrated. *v3 (2026-11-20)*: revised against review findings —
@@ -16,6 +16,13 @@ and repeatability campaign added — §4.6.2 (four workloads, MLP-matched probe)
 §4.6.3 (bandwidth floor decomposition), §4.7 (four sessions over two boots,
 within- vs between-boot variance); §5.3's "no application-level workload"
 limitation replaced, and the abstract now states the application range.
+*v6 (2026-11-30)*: §4.4 rewritten from "cannot rule it out" to a measurement —
+device-scoped CXL PMU counters under an independent access-rate sweep, with the
+ceiling measured on the same part at each rate; device saturation is excluded.
+§4.6.3 recomputed against those ceilings, replacing a constant-efficiency
+estimate; §5.3 loses the saturation caveat and gains the device-numbering
+reproducibility note; the 8-thread result is now stated as the one the claim
+rests on.
 
 ---
 
@@ -61,11 +68,12 @@ same device under forced rates, PageRank slows 1.40× at Gen4 and 2.28× at Gen3
 BFS 1.36× and 2.38×, connected components 1.17× and 1.95×, and a pipelined
 Redis GET loses 10% of throughput at Gen4 while its p99.9 rises 1.34× at Gen3.
 Each application matches the probe read at its own concurrency, not at idle: the
-idle probe reports 1.15× where the same device costs PageRank 1.40×. A
-bandwidth floor computed from the measured 20.7 GB/s achievable streaming rate
-shows the Gen4 cost is latency, not bandwidth — the link could carry PageRank's
-entire traffic twice over in the time it takes — while at Gen3 at most 1.29× of
-the 2.28× is bandwidth.
+idle probe reports 1.15× where the same device costs PageRank 1.40×. Against the
+ceiling the same device delivers at each rate, PageRank never uses more than 44%
+of the link; a model attributing the slowdown to bandwidth alone over-predicts it
+at both rates (1.77 against 1.40 measured at Gen4, 3.31 against 2.28 at Gen3),
+while the probe read at the application's own concurrency reproduces both to
+within 4%. The cost of the link is latency, at every rate it supports.
 
 The design repeats: four sessions over two boots, order randomized, with a
 local-DRAM reference in every cell. For one device at the two faster rates,
@@ -138,9 +146,11 @@ Contributions:
    Each application matches the probe read at its own concurrency rather than
    at idle, which turns the transfer function from an unknown into a rule.
 
-7. **A bandwidth floor that attributes the cost (§4.6.3).** With the measured
-   achievable streaming rate, the same device's Gen4 penalty is shown to be
-   latency, not bandwidth; at Gen3 at most 1.29× of 2.28× is bandwidth.
+7. **The cost is the link, and it is latency (§4.4, §4.6.3).** Device-scoped
+   counters under an independent access-rate sweep give the same part 22.02
+   GB/s at Gen5 against 12.44 at Gen4, which excludes a device service limit.
+   Against those ceilings PageRank never uses more than 44% of the link, and a
+   bandwidth-only model over-predicts the slowdown at both rates.
 
 8. **Repeatability at the right unit (§4.7).** Four sessions over two boots,
    randomized visit order, a fresh retrain per cell and a DRAM reference per
@@ -628,53 +638,78 @@ same device pairs is +448.7 ns (node 2) and +508.3 ns (§4.1). Load compresses
 the cross-socket penalty on node 2 far more than on node 3, and we do not
 explain that difference.
 
-### 4.4 Is the device saturating?
+### 4.4 The device is not the bottleneck
 
-**Short answer: we cannot rule it out.** This section explains what we could and
-could not measure, and why the question remains open.
+A narrow link and a slow device both raise latency, and the gap measured in
+§4.1–4.2 cannot, on its own, distinguish them. If the Gen4 device were at its
+service limit, the mechanism we propose would be wrong even though the measured
+gap would stand. Earlier drafts recorded this as the paper's most serious open
+question. It is settled here, and the answer is the link.
 
-The gap could in principle be an artefact of one device reaching its service
-limit rather than of link bandwidth. The clean test is to push both devices to
-their bandwidth ceiling and see whether the gap disappears (device-limited) or
-persists (link-limited).
+**Method.** Each device carries its own CXL performance-monitoring unit, which
+is device-scoped: an event opened on an explicit CPU counts every request that
+reaches that device, from any CPU, so a separate reader process can measure the
+device while an independent load drives it. We sweep 1 to 16 concurrent probes
+of K = 8 on the device's own socket and read that device's counters over the
+same window. The probes report their own access rate, so throughput is measured
+rather than inferred from the counters.
 
-Single-core back-to-back comparison (K = 8, three repetitions each) is stable:
+Attribution is verified before any number is used. With a probe bound to one
+device only, that device's counter reads about 1.5 M requests/s while the idle
+device reads 30–250/s, a separation near 5 × 10⁴. The CXL device numbering, and
+with it the PMU instance name, changes between boots; every cell records the
+mapping resolved from the PCI address, and no name is ever used as identity.
 
-| | r1 | r2 | r3 |
-|---|---:|---:|---:|
-| node2 (Gen4) | 16.30 M/s | 16.33 M/s | 16.19 M/s |
-| node3 (Gen5) | 20.13 M/s | 19.26 M/s | 19.50 M/s |
+**Result.** The same physical part, retrained to each rate in turn and pushed to
+saturation:
 
-A ratio of 1.20–1.23, consistent with the 19.8% latency gap. But single core
-does not stress the link, so this says nothing about saturation.
+| Rate | Nominal, ×8 | mem1 | mem0 | Share of nominal |
+|---|---:|---:|---:|---:|
+| Gen5 | 31.5 GB/s | 22.02 | 22.04 | 70% |
+| Gen4 | 15.75 GB/s | 12.44 | 12.46 | 79% |
+| Gen3 | 7.9 GB/s | 6.66 | 6.66 | 84% |
 
-**Our multi-core attempts failed and we do not draw conclusions from them.**
-Repeated runs of the same 8-core configuration produced 5.94, 6.91, and
-7.81 GB/s for node2 — a 31% spread — and one 16-core run produced 20.14 GB/s,
-above the 15.75 GB/s theoretical maximum for Gen4 ×8, which is impossible. A
-throughput figure that can exceed the physical ceiling of the link it is
-supposed to be measuring is not a measurement of that link.
+**Capacity follows the link; the device does not constrain it.** mem1 delivers
+22.02 GB/s at Gen5 and 12.44 GB/s at Gen4. The Gen4 figure is not a service
+limit, because the same part exceeded it at Gen5. The plateaus scale with the
+negotiated rate, to 0.565 of the Gen5 value at Gen4 and 0.302 at Gen3, and both
+devices produce that scaling to within 0.2% of each other. Those ratios sit
+slightly above the nominal rate ratios of 0.5 and 0.25, which is what a fixed
+per-access cost that does not scale with the link predicts: the slower the link,
+the larger the fraction of it actually consumed.
 
-The likely causes are the batching described in §3.4 (effective concurrency
-below nominal K at high K) combined with per-process ring reuse, but we did not
-isolate them, and we therefore **make no claim about absolute bandwidth
-ceilings for either device**.
+**At any one rate the two devices are indistinguishable.** Across all fifteen
+(rate, thread) combinations the aggregate access rates of mem0 and mem1 agree to
+0.59% at four threads and above, and to 3.3% at one thread. Whatever physical
+difference survives between the two parts, throughput is not it.
 
-Note that this also retracts an argument we made in an earlier draft: that the
-device could not be saturating because throughput kept rising with core count.
-That claim was based on the same unreliable numbers, and is withdrawn.
+**No point exceeds its own nominal rate.** 22.02 against 31.5, 12.44 against
+15.75, 6.66 against 7.9. The check the earlier attempt failed, a throughput
+figure above the physical ceiling of the link supposedly being measured, now
+passes at all thirty cells.
 
-**What would settle it:** per-device traffic counted by the CXL PMU while the
-aggregate access rate is swept, so that bandwidth and access rate are measured
-independently rather than inferred from a 64 B/access conversion. We did not
-complete that measurement.
+**What the absolutes rest on.** Converting access rate to bytes applies a
+measured constant of 144.1 B per access (SD 3.7 B over 18 cells at 1 to 4
+threads). It describes the access pattern, not the link, and it is applied
+identically at all three rates, so the ratios above are exact while the absolute
+values carry its uncertainty. The constant is calibrated only on the low-thread
+cells, because at sixteen threads the device's request counter under-reads by up
+to 40% of the traffic actually present; we therefore report peak access rate
+times the constant rather than the counter's own traffic total, and the
+under-read affects no number in this paper. Two full sweeps of thirty cells
+agree to 3.9% everywhere and to 0.5% in most cells.
 
-**Consequence for the paper's claim.** If the Gen4 device were device-limited
-rather than link-limited, the mechanism we propose would be wrong even though
-the measured gap would stand. We regard link bandwidth as the more likely
-explanation — the gap's monotonic growth with load and its 20% offset already at
-idle both fit a narrower pipe — but the experiment that would prove it is not
-in this paper.
+**Why the earlier numbers were wrong.** They converted access rate to bandwidth
+assuming 64 B per access, on a probe whose effective concurrency fell below
+nominal K at high thread counts, with processes sharing one ring. The
+replacement calibrates the conversion instead of assuming it, gives every probe
+its own ring, and passes the external check those numbers could not: nothing
+exceeds the ceiling of the link that is being measured.
+
+**Consequence.** Device saturation is excluded: the Gen4 penalty is the link.
+This is the premise §4.6.1 needs. Attributing the effect to the number of
+link-clock periods in the device pipeline only makes sense if the constraint is
+the link rather than the device.
 
 ### 4.5 Ruling out socket asymmetry
 
@@ -867,47 +902,52 @@ not in its median.
 
 ### 4.6.3 How much of this is bandwidth
 
-Gen4 halves per-direction bandwidth as well as increasing latency, so an
-application slowdown conflates the two. A streaming read probe on the same
-device measures **20.4–20.7 GB/s at Gen5** with eight threads against a
-31.5 GB/s nominal per-direction rate — 66% — and 52 GB/s from local DRAM. The
-probe is run in every cell, so a link that trains at the requested speed but
-narrow cannot pass unnoticed.
+Gen4 halves per-direction bandwidth as well as raising latency, so an
+application slowdown conflates the two. §4.4 supplies the ceiling at each rate,
+so the split can be measured rather than argued from nominal rates.
 
-For PageRank the edge payload is a hard lower bound on traffic: 20 iterations
-over 1.05 × 10⁹ edges at 4 B each is 84.2 GB per run. PageRank's access pattern
-is a random gather over the whole 9 GB, not the sequential walk the probe makes,
-so 66% is an optimistic efficiency; the realisable fraction is lower, which
-makes the floors below lower bounds and the conclusion stronger. Applying the
-measured 66%:
+PageRank's edge payload is a hard lower bound on its traffic: 20 iterations over
+1.05 × 10⁹ edges at 4 B each is 84.2 GB per run. Dividing that by the measured
+time gives the bandwidth it actually achieves, to compare against the ceiling
+measured on the same device at the same rate:
 
-| Rate | Nominal per direction | Achievable at 66% | PageRank floor | Measured | Floor / measured |
-|---|---:|---:|---:|---:|---:|
-| Gen5 | 31.5 GB/s | 20.8 GB/s | 4.0 s | 12.6 s | 32% |
-| Gen4 | 15.75 GB/s | 10.4 GB/s | 8.1 s | 17.6 s | 46% |
-| Gen3 | 7.9 GB/s | 5.2 GB/s | 16.2 s | 28.7 s | 56% |
+| Rate | Ceiling (§4.4) | PageRank achieved | Share of ceiling | Time |
+|---|---:|---:|---:|---:|
+| Gen5 | 22.02 GB/s | 6.67 GB/s | 31% | 12.6 s |
+| Gen4 | 12.44 GB/s | 4.77 GB/s | 38% | 17.7 s |
+| Gen3 | 6.66 GB/s | 2.93 GB/s | 44% | 28.7 s |
 
 ![PageRank wall time split into the bandwidth floor, the time the link must
-spend moving edge payload, and the remainder. The floor is a third of the
-measured time at Gen5 and 56% at Gen3.](figures/fig5-bandwidth-floor.svg)
+spend moving edge payload at its measured ceiling, and the remainder. The floor
+is under a third of the measured time at Gen5 and a little over 40% at
+Gen3.](figures/fig5-bandwidth-floor.svg)
 
-**Bandwidth is not the driver at Gen4.** The floor is 8.1 s against 17.6 s
-measured: the link could carry every byte PageRank needs twice over in the time
-it takes. The 1.40× is latency and queueing, and it agrees with the probe at
-matching concurrency (1.35) to within five points.
+**PageRank never saturates the link.** It runs at less than half of the measured
+ceiling at every rate. The share grows as the link narrows, which is the
+signature of a fixed latency component gaining weight, not of approaching a
+throughput wall; a bandwidth-bound workload would sit near 100%.
 
-**At Gen3 bandwidth becomes material but still does not dominate.** The floor
-alone is 16.2 s, 1.29× the Gen5 time, so of the measured 2.28× at most 1.29×
-is bandwidth; the remaining 1.77× is latency amplification. The two components
-are close enough at Gen3 that the distinction matters for prediction: a model
-using only the idle latency model predicts 1.50×, one using only bandwidth
-predicts 4.0×, and the measurement is 2.28×.
+**Bandwidth alone over-predicts the slowdown.** A model attributing the whole
+effect to bandwidth predicts the time ratio as the ratio of ceilings: 1.77 at
+Gen4 and 3.31 at Gen3. Measured, the ratios are 1.40 and 2.28. The model
+over-predicts by 26% and 45%.
 
-This also resolves the apparent contradiction with §4.6.1. There the effect was
-shown to be 28× larger than serialisation time, i.e. not a bandwidth effect at
-all in the per-access sense. Here, at application level, a bandwidth component
-does appear once the link is slow enough — but it enters through sustained
-throughput, not through per-access cost, and only at the lowest rate.
+**Latency alone reproduces both.** Reading the probe at PageRank's own
+concurrency (§4.6.2) predicts 1.35 at Gen4 and 2.38 at Gen3, against 1.40 and
+2.28 measured, within 4% in both directions. At this application level the
+per-access cost is the whole story.
+
+**The bandwidth floor imposes nothing.** At Gen3 the floor is
+84.2 / 6.66 = 12.6 s, indistinguishable from the 12.6 s the same workload takes
+at Gen5. Bandwidth places no lower bound at all on the Gen3 slowdown. An earlier
+draft put that floor at 16.2 s by assuming a constant link efficiency across
+rates; the measured ceilings replace the assumption and make the bandwidth
+component smaller, not larger.
+
+This is the conclusion of §4.6.1 reached from a different direction. There the
+effect was 28× larger than serialisation time, which rules out a per-transfer
+explanation; here the link's deliverable throughput is never the binding
+constraint. Both say the cost is paid per access, not per byte.
 
 ---
 
@@ -1034,18 +1074,32 @@ on a path with two retimers, and that no other device in the machine is
 affected. Narrowing further requires board documentation or a physical
 intervention that would destroy the comparison we rely on.
 
-**Absolute bandwidth numbers are unreliable** (§4.4), and consequently we cannot
-exclude device saturation as an alternative mechanism.
+**Absolute bandwidth rests on a measured conversion.** §4.4 reports peak access
+rate times a constant of 144.1 B per access, calibrated on the cells where the
+device counters are complete (1 to 4 threads). At sixteen threads the device
+request counter under-reads by up to 40%, so we do not report the counter's own
+traffic total. The cross-rate and cross-device ratios, which carry the argument,
+are independent of the constant because it is applied identically to every cell.
 
 **Concurrency is validated only to K = 8.** At K = 16 the null-hypothesis ratio
 is 1.22 and at K = 32 it is 1.68; we label those as nominal K and treat the
 125.7% figure accordingly.
 
-**Statistical power is low at the largest load.** All six load levels have three
-repetitions. At eight threads the gap is 81.9–86.0% (SD 2.2); at sixteen it is
-114.6–136.4% (SD 10.9), and a 95% interval on three samples spans roughly ±27
-percentage points. The 8-thread result is solid; the 16-thread result is
-indicative.
+**The 8-thread result carries the claim; the 16-thread result is indicative.**
+All six load levels have three repetitions. At eight threads the gap is
+81.9–86.0% (SD 2.2) and a 95% interval on three samples spans about ±5.5
+percentage points; at sixteen it is 114.6–136.4% (SD 10.9) and spans ±27. No
+conclusion depends on the sixteen-thread value. The 82.9% headline is reproduced
+at 1.83–1.86 by the independent forced-retrain campaign across two boots (§4.7),
+and the mechanism is established from K = 1 to K = 8. We report 125.7% as
+indicative and draw nothing from it.
+
+**Device identity is not stable across boots.** The CXL memdev numbering, and
+with it the PMU instance name, changed between the two boots of §4.7: the same
+instance name referred to different physical devices on the two boots. A
+replication that keys on memdev or PMU names will attribute one device's traffic
+to the other. Every cell in our campaign resolves the mapping from the PCI
+address and records it; that record, not the name, is the identity.
 
 **MLC's own loaded-latency mode could not be used as a cross-check.** We tried
 `--loaded_latency` on both devices (`-c`/`-j` pinned to each, `-d300`, three
