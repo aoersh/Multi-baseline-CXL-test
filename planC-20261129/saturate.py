@@ -105,11 +105,15 @@ def run_probes(dev, nthreads, tag, samples=SAMPLE_N):
 
 def stop_probes(procs):
     """Collect only this cell's probes; an earlier cell's output must not be
-    counted twice."""
-    rates, lat, alive = [], [], 0
+    counted twice.
+
+    liveness must be sampled for every probe *before* any of them is waited
+    on: wait() blocks until that probe exits, so polling inside the same loop
+    reports 1 for any cell whose probes finish in launch order.
+    """
+    rates, lat = [], []
+    alive = sum(1 for p, _, _ in procs if p.poll() is None)
     for p, fh, d in procs:
-        if p.poll() is None:
-            alive += 1
         try:
             p.wait(timeout=180)
         except subprocess.TimeoutExpired:
