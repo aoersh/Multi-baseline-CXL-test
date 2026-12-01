@@ -21,10 +21,11 @@ from make_figures import Svg, BLUE, ORANGE, AQUA, INK, INK2, MUTED, GRID  # noqa
 
 RATES = ('gen5', 'gen4', 'gen3')
 NOMINAL = {'gen5': 31.5, 'gen4': 15.75, 'gen3': 7.9}   # GB/s per direction
-# Measured ceiling per rate, §4.4: peak aggregate access rate on the device's
-# own socket times the calibrated 144.1 B/access, from the saturation sweep.
-# Replaces the earlier nominal x constant-efficiency estimate.
-CEILING = {'gen5': 22.02, 'gen4': 12.44, 'gen3': 6.66}
+# Measured ceiling per rate, §4.4: streaming reader, six runs per cell, at the
+# device's own node (planC-20261129/runs/n1b-20261201-1528). Replaces the
+# earlier chase-derived figure so that the bandwidth decomposition rests on an
+# instrument that counts bytes directly.
+CEILING = {'gen5': 22.12, 'gen4': 12.53, 'gen3': 6.53}
 EDGES = 1051923236
 ITERATIONS = 20
 B = 10000

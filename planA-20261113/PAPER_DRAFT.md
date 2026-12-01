@@ -1,104 +1,40 @@
 # Silent Link Degradation in CXL Memory: Idle-Latency Evaluation Misstates Its Cost
 
-*Draft v6 — 2026-11-30. Target: ICPE Research Track.*
-
-*v1 (2026-11-17)*: initial draft. *v2 (2026-11-19)*: three figures added, K=16
-load sweep integrated. *v3 (2026-11-20)*: revised against review findings —
-added §4.2.1 (three cost definitions), §4.5 (socket symmetry control),
-E6 limitation, and References; corrected the crossing point, split the K=8 and
-K=16 curves in the abstract, narrowed "silent", and **withdrew** the
-interference-domain ratio as a general claim after it failed to replicate on
-node 3 (§4.3). *v4 (2026-11-23)*: E9 rate sweep added to §4.6.1 — extended
-two-point E8 model to three-rate fit (L = C + P·r, C=341.0 ns, P=62.8 ns,
-<1% error across Gen5/Gen4/Gen3); added transient-degradation finding to §2.3
-and post-reboot re-check recommendation to §5.2. *v5 (2026-11-27)*: application
-and repeatability campaign added — §4.6.2 (four workloads, MLP-matched probe),
-§4.6.3 (bandwidth floor decomposition), §4.7 (four sessions over two boots,
-within- vs between-boot variance); §5.3's "no application-level workload"
-limitation replaced, and the abstract now states the application range.
-*v6 (2026-11-30)*: §4.4 rewritten from "cannot rule it out" to a measurement —
-device-scoped CXL PMU counters under an independent access-rate sweep, with the
-ceiling measured on the same part at each rate; device saturation is excluded.
-§4.6.3 recomputed against those ceilings, replacing a constant-efficiency
-estimate; §5.3 loses the saturation caveat and gains the device-numbering
-reproducibility note; the 8-thread result is now stated as the one the claim
-rests on. Headline numbers made consistent throughout: 82.9% at eight competing
-threads (K = 8 probe, SD 2.2) is the primary result in the abstract, contribution
-2, Figure 2, §4.2, §4.2.1, §5.3 and the conclusion, and 125.7% (K = 16 probe,
-±27 points) appears only as an illustration with its probe configuration stated;
-the abstract's three cost definitions are all taken with the K = 8 probe;
-"28×" replaces "thirty" everywhere. Sections 2, 3, 4 and 5 gained opening
-paragraphs, and §5 now opens with the chain of results that the contributions
-support. Self-negating phrasing ("withdraw", "we do not claim") in contribution
-3, §4.3, §4.6.1, §5.1 and §5.3 was replaced by the surviving result followed by
-its boundary.
-
 ---
 
 ## Abstract
 
-CXL memory devices are routinely evaluated with idle-latency microbenchmarks,
-and link-width and link-speed decisions are justified with the resulting
-numbers. On a dual-socket Granite Rapids server we found two CXL memory devices
-of identical model, identical firmware, and adjacent serial numbers whose PCIe
-links trained at different speeds: 16 GT/s (Gen4) and 32 GT/s (Gen5). Both
-endpoints advertise 32 GT/s capability, the operating system requests 32 GT/s
-(`Target Link Speed`), and no AER error is recorded on either link. The
-degradation is invisible to error counters, though it is visible if one compares
-negotiated speed against advertised capability.
+CXL memory devices are evaluated with idle-latency microbenchmarks, and link
+decisions are made on the resulting numbers. We found two CXL devices of
+identical model, firmware and adjacent serial numbers, on one dual-socket
+Granite Rapids server, whose PCIe links trained at 16 and 32 GT/s. Both
+advertise 32 GT/s, the system requests it, and no AER error is logged: the
+degradation is invisible to every health check except a comparison of negotiated
+speed against advertised capability, and it cleared on a reboot.
 
-We measure both devices with a dependency-chain probe at controlled concurrency,
-using K = 8 in-flight loads, the range in which we validate that K equals the
-memory-level parallelism. At zero load the slower device costs 18.5% more per
-access. The gap grows monotonically once competing traffic is applied: a single
-competing thread doubles it to 38.6%, and eight competing threads raise it to
-82.9% (SD 2.2 over three repetitions). An independent forced-retrain campaign
-across two boots reproduces this at 1.83 to 1.86 times. A K = 16 probe, whose
-effective concurrency is below nominal, continues to 125.7% at sixteen competing
-threads; that figure carries a ±27 point interval and is an illustration of the
-trend, not a result.
+Measured with a dependency-chain probe at K = 8 in-flight loads, the slower
+device costs 18.5% more per access when idle. The gap grows with load: the first
+competing thread doubles it to 38.6%, and eight competing threads reach 82.9%
+(SD 4.4), reproduced across devices at a fixed rate at 83.6% and 84.9%. Idle
+latency therefore ranks the two configurations correctly and understates the
+cost by a factor of 4.3 to 4.5.
 
-We then establish causality rather than inferring it. Forcing one device to
-retrain at the other's link rate — same part, same slot, same root port, same
-retimers — separates the two candidate explanations. Under load, **99% of the
-gap is link speed and 1% is device identity**; at idle the split is 75% / 25%.
-With both devices at the same rate under identical load they agree to within
-1.5%. The effect is also not what bandwidth arithmetic predicts: halving the
-link rate costs 56.8 ns per access at idle, 28× the 2 ns difference in
-serialisation time. A three-rate sweep (Gen5, Gen4, Gen3) confirms the effect
-scales as 1/rate, fitting L = C + P·r with C = 341.0 ns and P = 62.8 ns to
-within 1% at all three points. The mechanism scales with link clock rather than
-payload; a bandwidth model underestimates it by a factor of 28.
+We establish the cause rather than infer it. Forcing one device to retrain at
+the other's rate, on unchanged hardware, attributes 73-88% of the idle gap and
+99% of the loaded gap to the link. Two independent instruments agree the part
+delivers 22.1 GB/s at Gen5 against 12.5 at Gen4, so the device is not at a
+service limit. The effect is 28 times the difference in serialisation time and
+scales as 1/rate: the link is paid per access, not per byte.
 
-We define cost three ways and report all three, because they differ by up to
-6×. All three are taken at eight competing threads with the K = 8 probe, each
-against the idle value of the same probe configuration: ratio of gaps 4.5×,
-ratio of absolute per-access penalties 9.8×, ratio of latency ratios 1.54×. We
-adopt the ratio of gaps as the primary metric, because it isolates the link's
-contribution from the slowdown that load causes on both devices.
+Bandwidth, measured directly rather than assumed, explains neither the magnitude
+nor the application. PageRank slows 1.40× at Gen4 and 2.28× at Gen3, BFS 1.36×
+and 2.38×, connected components 1.17× and 1.95×, and a pipelined Redis GET
+loses 10% of throughput; each matches the probe read at its own concurrency
+rather than at idle, while a bandwidth-only model over-predicts them all.
 
-We then ask what the link costs an application rather than an access. On the
-same device under forced rates, PageRank slows 1.40× at Gen4 and 2.28× at Gen3,
-BFS 1.36× and 2.38×, connected components 1.17× and 1.95×, and a pipelined
-Redis GET loses 10% of throughput at Gen4 while its p99.9 rises 1.34× at Gen3.
-Each application matches the probe read at its own concurrency, not at idle: the
-idle probe reports 1.15× where the same device costs PageRank 1.40×. Against the
-ceiling the same device delivers at each rate, PageRank never uses more than 44%
-of the link; a model attributing the slowdown to bandwidth alone over-predicts it
-at both rates (1.77 against 1.40 measured at Gen4, 3.31 against 2.28 at Gen3),
-while the probe read at the application's own concurrency reproduces both to
-within 4%. The cost of the link is latency, at every rate it supports.
-
-The design repeats: four sessions over two boots, order randomized, with a
-local-DRAM reference in every cell. For one device at the two faster rates,
-between-boot variation is smaller than within-boot variation, and the model
-slope P is stable at 59–61 ns while the intercept C moves by 13 ns between
-sessions.
-
-We also report five measurement pitfalls that each inverted a conclusion before
-being corrected, and a control experiment showing that the two sockets are
-equivalent for local DRAM access (−0.8 ns), so the device gap is not a socket
-artefact.
+The practical result is cheap: compare negotiated link speed against advertised
+capability after every maintenance cycle, and do not price a link on idle
+latency.
 
 ---
 
@@ -110,76 +46,67 @@ the same socket) while being *compute-remote* (no core resides there). It also
 makes link configuration unusually consequential, because every access to the
 device traverses that link and nothing else amortises it.
 
-Practitioners deciding how much to spend on link width and link speed rely on
-characterisation studies and on vendor tooling. The de facto standard tool,
-Intel MLC, reports latency under `--idle_latency` — a single dependency chain,
-no competing load. Many published CXL characterisations do the same.
+Link-width and link-speed decisions are supported with characterisation
+numbers. The de facto standard tool, Intel MLC, reports latency under
+`--idle_latency`: a single dependency chain, no competing load. The published
+characterisations of real CXL hardware report their latency numbers the same
+way [9, 10, 2].
 
 This paper asks a narrow question: **does idle latency predict what a link
 configuration will cost once the system is busy?**
 
 Our answer came from an accident of the platform rather than a designed
 experiment. Two CXL devices in the same machine negotiated different link
-speeds. Everything else about them is the same: model, firmware revision,
-serial-number range, driver, NUMA arrangement. That gives us a controlled
-comparison we did not have to construct.
+speeds. They share model, firmware revision, serial-number range, driver and
+NUMA arrangement, but they are not identical: they are separate parts on
+separate root ports, with their own retimers and traces. The accident supplies
+the contrast; §4.6 supplies the intervention that turns it into a causal test.
 
 Contributions:
 
-1. **A silent degradation in the wild (§2.3).** One of two otherwise identical
-   CXL devices trains at Gen4 while the system requests Gen5. Capability is
-   advertised, the target rate is set, and zero correctable errors are logged.
-   No error counter or health check reveals it; only comparing negotiated speed
-   against advertised capability does.
+1. **A silent degradation, and a one-line check that finds it (§2.3, §5.2).**
+   One of two otherwise identical CXL devices trains at Gen4 while the system
+   requests Gen5. Capability is advertised, the target rate is set, and every AER
+   field reads zero. Neither error counters nor idle latency reveal it;
+   comparing negotiated speed against advertised capability does. The
+   degradation is also transient: it cleared on a reboot and can return on the
+   next maintenance cycle, so the check belongs in post-maintenance
+   verification rather than in provisioning alone.
 
-2. **The cost is load-dependent, and one competing thread is enough (§4.2).**
-   Idle, the gap is 18.5%. A single load thread already doubles it, to 38.6%.
-   At eight load threads, with the K = 8 probe, it is 82.9% (SD 2.2), and the
-   independent forced-retrain campaign reproduces it at 1.83 to 1.86 times
-   (§4.7). A K = 16 probe continues to 125.7% at sixteen load threads, a figure
-   with a ±27 point interval that illustrates the trend and carries no claim.
-   The magnitude of the effect depends on how "cost" is defined, and we report
-   three definitions that differ by up to 6× (§4.2.1).
+2. **The cost is load-dependent, and one competing thread is enough (§4.2,
+   §4.2.1).** Idle, the gap is 18.5%. The first competing thread doubles it to
+   38.6%, and eight competing threads reach 82.9% (SD 4.4) with the K = 8 probe,
+   reproduced across devices at one fixed rate at 83.6% and 84.9% (§4.6). How
+   large the effect appears depends on how "cost" is defined: 4.3–4.5× as a ratio
+   of gaps, 9.8× as a ratio of absolute penalties, 1.54× as a ratio of latency
+   ratios. We fix the first as the primary metric and report all three.
 
-3. **Same-device competition always costs, and its size is set by the
-   device/socket pair (§4.3).** Competing traffic on the *same device* costs
-   more than moving the probe to another socket on node 2 (6.4–8.0×) and less
-   than it on node 3 (0.7–1.5×). The sign of the effect is the same on both
-   devices; its magnitude relative to the cross-socket penalty depends on the
-   pair, so we quote it per pair.
+3. **The cost belongs to the link and is paid per access (§4.4–§4.6.1).**
+   Retraining one device to the other's rate, on unchanged hardware, attributes
+   73–88% of the idle gap and 99% of the loaded gap to the link, and devices at
+   the same rate agree to within 1.5%. A symmetric DRAM control rules out socket
+   asymmetry (−0.8 ns). Two independent instruments agree to within 3% that the
+   same part delivers 22.1 GB/s at Gen5 against 12.5 at Gen4, so the device is
+   not at a service limit. The effect is 28× the difference in serialisation time
+   and scales as 1/rate with a slope near 60 ns per halving, which fixes its unit
+   as per access rather than per byte.
 
-4. **Socket asymmetry ruled out (§4.5).** A symmetric DRAM control across both
-   sockets shows the two are equivalent for local access (−0.8 ns, −0.4%), so
-   the measured device gap is not a socket artefact.
-
-5. **Causality established, not inferred (§4.6).** Forcing one device to
-   retrain at the other's rate isolates link speed from device identity on
-   unchanged hardware. Under load 99% of the gap is the link and 1% the device;
-   with both at one rate the devices agree to within 1.5%. The effect is 28×
-   what serialisation time predicts, which rules out the obvious explanation.
-
-6. **What the link costs an application, measured on four workloads (§4.6.2).**
-   PageRank 1.40×, BFS 1.36×, connected components 1.17× at Gen4 idle, and
-   Redis losing 10% of pipelined throughput with its p99.9 up 1.34× at Gen3.
-   Each application matches the probe read at its own concurrency rather than
-   at idle, which turns the transfer function from an unknown into a rule.
-
-7. **The cost is the link, and it is latency (§4.4, §4.6.3).** Device-scoped
-   counters under an independent access-rate sweep give the same part 22.02
-   GB/s at Gen5 against 12.44 at Gen4, which excludes a device service limit.
-   Against those ceilings PageRank never uses more than 44% of the link, and a
+4. **What the link costs an application, and how to predict it (§4.6.2,
+   §4.6.3).** PageRank 1.40×, BFS 1.36× and connected components 1.17× at Gen4,
+   and Redis losing 10% of pipelined throughput with its p99.9 up 1.34× at
+   Gen3. Each application matches the probe read at its own concurrency rather
+   than at idle, which turns the transfer from an unknown into a rule. Bandwidth
+   cannot supply that rule: PageRank never exceeds 45% of the link, and a
    bandwidth-only model over-predicts the slowdown at both rates.
 
-8. **Repeatability at the right unit (§4.7).** Four sessions over two boots,
-   randomized visit order, a fresh retrain per cell and a DRAM reference per
-   cell. For one device, rebooting moves the result less than repeating it
-   inside one boot, and the model slope P is stable at 59–61 ns while the
-   intercept C absorbs the session.
-
-9. **A validated concurrency instrument (§3) and five pitfalls (§3.5).**
-   Five measurement artefacts each inverted our conclusion before we found
-   them. We document them with dose-response evidence, because the same
-   artefacts are latent in any dependency-chain measurement.
+Three supporting controls are folded into these four rather than listed
+separately. The concurrency instrument is validated against a null hypothesis up
+to K = 8, and six measurement artefacts are quantified with dose-response
+evidence (§3). The whole design is repeated across four sessions and two boots
+with a fresh retrain per cell, where the slope P stays near 60 ns and the
+intercept C absorbs the session (§4.7). The interference decomposition of §4.3
+contributes a sign rather than a magnitude, because its ratio did not replicate
+across devices.
 
 ---
 
@@ -267,9 +194,12 @@ The path reports `Retimer+ 2Retimers+`, meaning two retimers sit between the
 root port and the endpoint. Retimers are the most common failure point for Gen5
 signal integrity, and the sibling link with the same retimer topology reaches
 Gen5. The failure is therefore a training downgrade on a retimer-equipped path,
-and the experiments in §4 depend on that fact alone. The board-level cause lies
-below what the operating system exposes and needs the platform's board
-documentation.
+and the experiments in §4 depend on that fact alone. Link-training failure is a
+documented class in PCIe system testing [12], so we do not present the
+phenomenon as new: what §4 measures is what such a downgrade costs once the
+system is busy, and what §5.2 proposes is a check that detects it. The
+board-level cause lies below what the operating system exposes and needs the
+platform's board documentation.
 
 **The degradation is transient.** After a server reboot triggered by an
 unrelated experiment, mem0's link retrained at 32 GT/s without any
@@ -280,11 +210,17 @@ permanent hardware fault: it appeared silently, persisted across the observation
 window, and disappeared on reboot. Any deployment that only checks link speed at
 provisioning time will miss re-emergence after a maintenance cycle.
 
-### 2.4 Consequence for the rest of the paper
+### 2.4 What this enables, and what it does not
 
-Because the two devices differ only in negotiated link speed, every comparison
-between mem0 and mem1 isolates that variable. We never compare across machines,
-and we never rely on absolute link-speed figures from a datasheet.
+The two devices differ in negotiated link speed and in physical identity: they
+are separate parts on separate root ports, with their own retimer instances and
+board traces. A comparison between them does not isolate the link on its own,
+and the rest of the paper is organised around separating the two explanations.
+§4.4 shows that the slower device is not at a service limit, §4.5 rules out
+socket asymmetry, and §4.6 changes one device's rate while holding its identity
+fixed. That intervention, not the accidental contrast, is what turns the
+comparison into a link effect. We never compare across machines, and we never
+rely on absolute link-speed figures from a datasheet.
 
 ---
 
@@ -295,7 +231,7 @@ and check. A single chase measures latency at one outstanding load, and real
 services run at many, so the paper needs an instrument that holds the number of
 in-flight loads at a chosen K. §3.1 to §3.3 describe the two probes we built.
 §3.4 shows that K equals the memory-level parallelism for K up to 8, which is
-the range in which we take our headline measurements. §3.5 lists the five
+the range in which we take our headline measurements. §3.5 lists the six
 artefacts that each inverted a conclusion before we found them, so that anyone
 repeating the work can avoid them.
 
@@ -373,7 +309,7 @@ This matters for honesty about scope: real services run at MLP 8–32, so we can
 cleanly cover the lower half of that range and characterise the upper half only
 through the batch behaviour.
 
-### 3.5 Five pitfalls that inverted our conclusions
+### 3.5 Six pitfalls that inverted our conclusions
 
 Each of these produced a qualitatively wrong result before correction. We
 report them because they are latent in any dependency-chain study, and because
@@ -397,8 +333,8 @@ confirms the mechanism:
 | 131072 | 8 MiB | 0.71% |
 
 The steepest drop is between 1 MiB and 2 MiB — the L2 capacity of this core.
-The sub-32 population is block-internal reuse, it scales with cache capacity,
-and it is unaffected by the prefetcher flag (`-e` is documented as *leaving
+The sub-32 population is block-internal reuse; it scales with cache capacity
+and is unaffected by the prefetcher flag (`-e` is documented as *leaving
 prefetchers as they are*, so it does not disable them). Reported means are
 therefore low by 9–13%, and the effect is path-dependent (4.4% on local DRAM
 versus 12–13% on CXL), which is exactly the kind of bias that distorts
@@ -428,7 +364,7 @@ threads were pinned to CPUs 1–4 (socket 0) for every path. For node 3 that mad
 the load cross sockets, so its injection rate was far lower, and we measured a
 spurious 150–240% speed gap. With the load placed on the same socket as the
 device under test, and injection verified by the CXL PMU (device read counts
-matched within 12–15%), the real gap is 60–83%. The original data set is
+matched within 13%), the real gap is 60–83%. The original data set is
 discarded and not used in this paper.
 
 **(P5) Little's law on round times.** We initially estimated effective
@@ -438,22 +374,39 @@ throughput × mean is necessarily below K. §3.4's null-hypothesis test is the
 correct instrument; it shows the limit is 8 at K = 8 (ratio 1.06) and that the
 shortfall at larger K is batching, not a cap near 10.
 
+**(P6) An access count is not a bandwidth once probes share a core.** Running
+more probes than the socket has physical cores means two processes per core,
+and from that point the aggregate access count keeps rising while the bytes
+moved do not. From sixteen to twenty-four probes the chase probe's access count
+rises 14% to 23%, depending on device and rate, yet a streaming reader over the
+same region at the same thread counts does not rise at all: at Gen5 it falls
+from 22.6 to 21.7 GB/s. The device's own counter records proportionally fewer
+bytes per access, which is the same effect seen from the other side. A
+saturation sweep that reports accesses per second past the physical-core count
+will therefore read a probe artefact as extra capacity. §4.4 keeps every
+capacity number inside the physical-core count for this reason.
+
 ---
 
 ## 4. Evaluation
 
 The evaluation is one argument in four steps. §4.1 and §4.2 show that idle latency understates the cost of the degraded link: the gap is 18.5% at idle and 82.9% under eight competing threads. §4.3 to §4.5 remove the alternative explanations in turn, namely interference domain, device saturation and socket asymmetry. §4.6 forces one device to retrain at the other's link rate and shows that the link, not the device, produces the gap, with a cost that scales as 1/rate and is 28 times what serialisation time predicts. §4.6.2 and §4.6.3 convert that cost into application run time, and §4.7 repeats the whole design across retrains and reboots.
 
-All cells: 4 GiB cold ring, 64 B stride, 3 repetitions, placement verified
-via `/proc/self/numa_maps` (every cell reports zero off-node pages).
+All cells: 4 GiB cold ring, 64 B stride, placement verified via
+`/proc/self/numa_maps` (every cell reports zero off-node pages). Repetition
+counts differ by experiment and are stated where each is used: three for the
+idle matrix (§4.1), the load sweep (§4.2) and the socket control (§4.5), three
+for the forced-retrain series (§4.6), and two for the three-rate sweep (§4.6.1).
+No result depends on a repetition count that is not stated in its own section.
 
 ### 4.1 Idle: the link gap is modest
 
 ![Per-access cost against probe concurrency, idle.](figures/fig2-latency-vs-k.svg)
 
 *Figure 1: Per-access cost versus probe concurrency K, no competing load, for
-the two CXL devices and local DRAM. The Gen4/Gen5 gap is a consistent ~20%
-across the whole range, and both CXL curves remain far above DRAM at every K.*
+the two CXL devices and local DRAM. The Gen4/Gen5 gap is ~19-20% through K = 16,
+rising to 33% at K = 32 as the probe leaves its validated range; both CXL curves
+remain far above DRAM at every K.*
 
 Single-access and multi-chain latency with no competing load (Figure 1):
 
@@ -502,9 +455,22 @@ traffic:
 | 8 | 302.4 | 165.3 | **82.9%** | 11,443,083 | 12,574,980 |
 | 16 | 866.0 | 472.4 | 83.3% | 43,980,238 | 43,255,917 |
 
-Repeat-to-repeat spread is 0.4–3.7%. Device read counts match within 12–15% at
-every load level, and the residual asymmetry favours mem1 (the Gen5 side sees
-slightly *more* traffic), so the gap is a conservative estimate.
+Repeat-to-repeat spread, defined as the range of a cell's three repetitions
+divided by their mean, is 0.4–3.7% across the twelve cells of this table
+(`p20261116-162039`). It describes a single cell's latency, not the gap: the
+gap-level spread is larger and is reported in §4.2.1.
+
+The device read counts confirm that the two devices received comparable
+traffic, with one row-level qualification. The largest deviation is 12.6% and
+it favours mem1, which is the direction that makes the gap a conservative
+estimate; at 1, 2, 4 and 8 load threads mem1 sees 7.8%, 8.7%, 12.6% and 9.9%
+more traffic respectively. The direction reverses in the two rows that carry
+no useful load: at zero threads mem0 sees 0.3% more, and at sixteen threads
+mem0 sees 1.6% more. The sixteen-thread row is also the one where the gap
+stops growing (83.3% against 82.9% at eight threads), and its read counter is
+the one §4.4 documents as under-reading at high concurrency, so we do not rest
+the conservative argument on it. The argument applies to the rows from one to
+eight threads, which are the rows that carry the load dependence.
 
 ### 4.2.1 What "cost" means
 
@@ -521,12 +487,18 @@ the headline metric:
 | 8 | 82.9% | **4.48×** |
 
 The 4.48× pairs the K = 8 idle gap with the K = 8 loaded gap, so both terms come
-from the same probe configuration. The K = 16 probe gives 6.16× at sixteen load
-threads, pairing its own idle gap (20.4%) with its own loaded gap (125.7%); that
-figure has a ±27 point interval on three repetitions and illustrates the trend
-without carrying the result. Probe configurations are never mixed: dividing the
-K = 16 loaded gap by the K = 8 idle gap would give 6.79×, which is not a valid
-ratio.
+from the same probe configuration. The idle term is the one quantity in this
+paper with two defensible values. The 18.5% comes from the load sweep
+(`p20261116-162039`); the idle matrix of §4.1, a different session, gives 19.3%
+for the same configuration. Reading the ratio against the second baseline gives
+4.30×, so we report the primary metric as **4.3 to 4.5×** and use 4.48× as the
+point estimate that pairs with the table above.
+
+The K = 16 probe gives 6.16× at sixteen load threads, pairing its own idle gap
+(20.4%) with its own loaded gap (125.7%); that figure has a ±27 point interval
+on three repetitions and illustrates the trend without carrying the result.
+Probe configurations are never mixed: dividing the K = 16 loaded gap by the
+K = 8 idle gap would give 6.79×, which is not a valid ratio.
 
 **(ii) Ratio of absolute penalties** — how much more time per access is lost,
 in nanoseconds:
@@ -557,13 +529,20 @@ in absolute throughput loss should use (ii), which is 9.8×, and one comparing
 the devices head-to-head should use (iii), which is 1.54×. All three are
 consistent with the same measurements; they answer different questions.
 
-**The headline is the 8-thread gap: 82.9% (SD 2.2).** The three repetitions at
-eight competing threads give 81.9%, 82.2% and 86.0%, a 95% t-interval of about
-±5.5 points. The independent forced-retrain campaign across two boots
-reproduces it at 1.83 to 1.86 times (§4.7). At 16 threads, with the K = 16
-probe, the repetitions give 126.6%, 114.6% and 136.4% (mean 125.7%, SD 10.9),
-and the same interval spans ±27 points. We therefore quote 82.9% as the result
-and show 125.7% as an illustration of where the trend goes.
+**The headline is the 8-thread gap: 82.9%.** The three repetitions at eight
+competing threads give 80.2%, 88.0% and 80.6% (SD 4.4), a 95% t-interval of
+about ±11 points. The spread sits in the Gen5 device: its loaded latency ranges
+over 3.5% across repetitions while the Gen4 device's ranges over 1.7%, so the
+dispersion is in the faster device's response to a fixed load rather than in
+the link term. Two further checks bound the same quantity without an interval.
+At a fixed rate and a fixed load the forced-retrain campaign compares the two
+devices directly: mem0 at Gen4 against mem1 at Gen5 gives 83.6%, and the
+reverse pairing 84.9% (§4.6). Within one device at a fixed load the
+Gen4-over-Gen5 ratio is 1.82 for mem0 and 1.86 for mem1, ranging 1.77 to 1.95
+across the three sessions. At 16 threads, with the K = 16 probe, the
+repetitions give 126.6%, 114.6% and 136.4% (mean 125.7%, SD 10.9), and the same
+interval spans ±27 points. We therefore quote 82.9% as the result and show
+125.7% as an illustration of where the trend goes.
 
 **The gap rises monotonically from 18.5% to 83% and plateaus between 8 and 16
 threads.** A single competing thread already doubles the idle gap (18.5% →
@@ -595,13 +574,21 @@ the round time is 1.22× the max-of-K null (§3.4), so the effective concurrency
 is below 16, and 125.7% is a lower bound on what a fully concurrent probe would
 show.
 
-A second view holds K fixed at three values and varies the load (E1b):
+A second view holds K fixed at three values and varies the load (E1b). Every
+loaded cell in this table uses four competing threads, pinned to CPUs 1–4 on
+socket 0 and 17–20 on socket 1 so that the load stays on the device's own
+socket:
 
-| K | idle gap | loaded gap | amplification |
-|---:|---:|---:|---:|
-| 1 | 19.8% | 59.7% | 3.0× |
-| 8 | 19.3% | 68.5% | 3.6× |
-| 32 | 33.1% | 64.2% | 1.9× |
+| K | load threads | idle gap | loaded gap | amplification |
+|---:|---:|---:|---:|---:|
+| 1 | 4 | 19.8% | 59.7% | 3.0× |
+| 8 | 4 | 19.3% | 68.5% | 3.6× |
+| 32 | 4 | 33.1% | 64.2% | 1.9× |
+
+Idle gaps come from `p20261113-193614`; loaded gaps from `p20261116-152618`,
+three repetitions each. The K = 8 loaded value of 68.5% is lower than the
+82.9% of the main sweep because this table varies K at a *fixed four-thread
+load*, while the main sweep holds K = 8 and raises the load to eight threads.
 
 The amplification is 2–4× regardless of K, which is what makes the effect a
 property of the *link* rather than of our probe configuration.
@@ -609,10 +596,14 @@ property of the *link* rather than of our probe configuration.
 **Interpretation.** At idle, access latency is dominated by device service
 time; the link has slack, so halving its bandwidth costs little. Under load the
 link becomes part of the bottleneck and the halving materialises. This is not a
-reversal of any physical law — it is the expected consequence of a narrower
+reversal of any physical law: it is the expected consequence of a narrower
 pipe. What is not expected is that the standard evaluation method cannot see
-it: **idle latency ranks the two configurations correctly but misstates the
-magnitude by 4.5× to 6×, and the misstatement begins at two threads.**
+it. Idle latency ranks the two configurations correctly but reports the
+smallest of the three cost measures: **4.5× less than the ratio of gaps at
+eight threads (3.9 to 5.1× once the spread measured on that gap is carried
+through), 9.8× less than the ratio of absolute per-access penalties, and 1.54×
+less than the ratio of latency ratios.** The misstatement begins at the first
+competing thread, not at some higher concurrency.
 
 ### 4.3 Interference domain, not NUMA distance
 
@@ -622,7 +613,7 @@ magnitude by 4.5× to 6×, and the misstatement begins at two threads.**
 under test costs 812 ns with a local probe and 656 ns with a cross-socket probe;
 moving the probe to the other socket costs 102 ns.*
 
-Round-1 experiments (reported separately) showed local accesses degrading more
+Our earliest experiments showed local accesses degrading more
 than cross-socket ones under load — the reverse of the NUMA heuristic. We
 decompose that with a 2×2 design (Figure 3): probe accessing node 2 from CPU 0
 (local) or CPU 16 (cross), load targeting node 0 (different device) or node 2
@@ -677,16 +668,20 @@ explain that difference.
 A narrow link and a slow device both raise latency, and the gap measured in
 §4.1–4.2 cannot, on its own, distinguish them. If the Gen4 device were at its
 service limit, the mechanism we propose would be wrong even though the measured
-gap would stand. Earlier drafts recorded this as the paper's most serious open
-question. It is settled here, and the answer is the link.
+gap would stand. It is settled here, and the answer is the link.
 
-**Method.** Each device carries its own CXL performance-monitoring unit, which
-is device-scoped: an event opened on an explicit CPU counts every request that
-reaches that device, from any CPU, so a separate reader process can measure the
-device while an independent load drives it. We sweep 1 to 16 concurrent probes
-of K = 8 on the device's own socket and read that device's counters over the
-same window. The probes report their own access rate, so throughput is measured
-rather than inferred from the counters.
+**Two independent tests, because the chase probe cannot answer it alone.** A
+pointer-chase probe is bounded by the core's load queue, so a plateau in its
+aggregate access rate admits two readings: the link delivers no more, or the
+probe cannot ask for more. One test runs the dependency-chain probe of §3 as 1
+to 16 concurrent processes of K = 8 on the device's own socket. Each device
+carries a device-scoped CXL performance-monitoring unit that counts every
+request reaching it from any CPU, so a separate reader measures that device
+over the same window. The other test runs a streaming reader over a 4 GiB
+region bound to the device's node, which has no per-core limit on outstanding
+loads and reports bytes per second directly. The two share no assumption: the first estimates traffic from
+an access count times a calibrated bytes-per-access constant, the second counts
+bytes.
 
 Attribution is verified before any number is used. With a probe bound to one
 device only, that device's counter reads about 1.5 M requests/s while the idle
@@ -694,51 +689,68 @@ device reads 30–250/s, a separation near 5 × 10⁴. The CXL device numbering,
 with it the PMU instance name, changes between boots; every cell records the
 mapping resolved from the PCI address, and no name is ever used as identity.
 
-**Result.** The same physical part, retrained to each rate in turn and pushed to
-saturation:
+**Result.** Both parts, each retrained to every rate in turn:
 
-| Rate | Nominal, ×8 | mem1 | mem0 | Share of nominal |
-|---|---:|---:|---:|---:|
-| Gen5 | 31.5 GB/s | 22.02 | 22.04 | 70% |
-| Gen4 | 15.75 GB/s | 12.44 | 12.46 | 79% |
-| Gen3 | 7.9 GB/s | 6.66 | 6.66 | 84% |
+| Rate | Nominal, ×8 | Streaming mem0 | mem1 | Chase T=16 mem0 | mem1 | Share of nominal |
+|---|---:|---:|---:|---:|---:|---:|
+| Gen5 | 31.50 GB/s | 22.12 | 22.27 | 21.42 | 21.46 | 70.2% |
+| Gen4 | 15.75 | 12.53 | 12.54 | 12.13 | 12.13 | 79.6% |
+| Gen3 | 7.90 | 6.53 | 6.54 | 6.50 | 6.50 | 82.7% |
 
-**Capacity follows the link; the device does not constrain it.** mem1 delivers
-22.02 GB/s at Gen5 and 12.44 GB/s at Gen4. The Gen4 figure is not a service
+Streaming values are means of six runs per cell (three thread counts, two
+repetitions); chase values are the sixteen-probe point at 140.4 B per access.
+
+**The plateau is the link, not the probe.** The streaming reader reaches
+22.6 GB/s with eight threads and does not rise at sixteen or twenty-four
+(22.03 and 21.68 GB/s at Gen5), so the ceiling is present with half the
+machine's cores idle. The chase probe agrees to within 3% at sixteen probes.
+Had the plateau been a probe limit, the two instruments would have disagreed at
+exactly the point where the chase probe's concurrency runs out.
+
+**Why the chase probe appears to rise past sixteen probes.** Extending the
+chase sweep to 24 and 31 processes requires putting two probes on a physical
+core, which raises the probe's access count by 14% to 23% at all three rates.
+Bytes do not rise with it: the device counter records proportionally fewer
+bytes per access, and the streaming reader, run at the same thread counts, is
+flat. An access count is therefore not a bandwidth once probes share cores, and
+we use no chase point above sixteen for capacity. This is the same class of
+artefact as the six in §3.5, and it is listed there as P6.
+
+![Achieved read bandwidth against probe count, two instruments.](figures/fig7-capacity.svg)
+
+*Figure 4: Achieved read bandwidth as a share of the nominal per-direction
+rate, from two instruments. The chase probe (solid) keeps rising past the
+sixteenth probe, where probes begin to share physical cores; the streaming
+reader (dashed) is flat from eight threads. Hollow points are access counts
+rather than bytes and carry no capacity claim.*
+
+**Capacity follows the link; the device does not constrain it.** The same part
+delivers 22.1 GB/s at Gen5 and 12.5 at Gen4. The Gen4 figure is not a service
 limit, because the same part exceeded it at Gen5. The plateaus scale with the
-negotiated rate, to 0.565 of the Gen5 value at Gen4 and 0.302 at Gen3, and both
-devices produce that scaling to within 0.2% of each other. Those ratios sit
-slightly above the nominal rate ratios of 0.5 and 0.25, which is what a fixed
-per-access cost that does not scale with the link predicts: the slower the link,
-the larger the fraction of it actually consumed.
+negotiated rate, to 0.566 of the Gen5 value at Gen4 and 0.295 at Gen3. Those
+ratios sit above the nominal rate ratios of 0.5 and 0.25, which is what a fixed
+per-access cost that does not scale with the link predicts: the slower the
+link, the larger the fraction of it consumed. The residual 30% at Gen5 is close
+to the protocol overhead of 64-byte reads, whose headers and framing account for
+roughly that fraction of the line rate; we offer that as the most likely
+explanation, not as a measured decomposition.
 
-**At any one rate the two devices are indistinguishable.** Across all fifteen
-(rate, thread) combinations the aggregate access rates of mem0 and mem1 agree to
-0.59% at four threads and above, and to 3.3% at one thread. Whatever physical
-difference survives between the two parts, throughput is not it.
+**At any one rate the two devices are indistinguishable.** The streaming
+reader puts them within 0.7% at every rate (22.12 against 22.27, 12.53 against
+12.54, 6.53 against 6.54), and the chase probe within 0.2% at sixteen probes
+across all six (rate, device) cells. Whatever physical difference survives
+between the two parts, throughput is not it.
 
-**No point exceeds its own nominal rate.** 22.02 against 31.5, 12.44 against
-15.75, 6.66 against 7.9. The check the earlier attempt failed, a throughput
+**No point exceeds its own nominal rate.** 22.12 against 31.5, 12.53 against
+15.75, 6.53 against 7.9. The check the earlier attempt failed, a throughput
 figure above the physical ceiling of the link supposedly being measured, now
-passes at all thirty cells.
+passes in every cell of both instruments.
 
-**What the absolutes rest on.** Converting access rate to bytes applies a
-measured constant of 144.1 B per access (SD 3.7 B over 18 cells at 1 to 4
-threads). It describes the access pattern, not the link, and it is applied
-identically at all three rates, so the ratios above are exact while the absolute
-values carry its uncertainty. The constant is calibrated only on the low-thread
-cells, because at sixteen threads the device's request counter under-reads by up
-to 40% of the traffic actually present; we therefore report peak access rate
-times the constant rather than the counter's own traffic total, and the
-under-read affects no number in this paper. Two full sweeps of thirty cells
-agree to 3.9% everywhere and to 0.5% in most cells.
-
-**Why the earlier numbers were wrong.** They converted access rate to bandwidth
-assuming 64 B per access, on a probe whose effective concurrency fell below
-nominal K at high thread counts, with processes sharing one ring. The
-replacement calibrates the conversion instead of assuming it, gives every probe
-its own ring, and passes the external check those numbers could not: nothing
-exceeds the ceiling of the link that is being measured.
+**What the absolutes rest on.** The streaming reader needs no conversion: it
+counts bytes. The chase-based figures apply a measured constant of 140.4 B per
+access, calibrated on the cells at one to four probes where the device counters
+are complete. We keep that constant only as a cross-check, because the capacity
+claim no longer depends on it.
 
 **Consequence.** Device saturation is excluded: the Gen4 penalty is the link.
 This is the premise §4.6.1 needs. Attributing the effect to the number of
@@ -785,22 +797,35 @@ negotiate Gen4. Same part, same slot, same root port, same retimers, same
 traces — only the negotiated rate differs. We measure before, during, and
 after, and restore the original configuration on every exit path.
 
-Three measurements, all on the same hardware:
+One session supplies the three quantities the decomposition needs:
 
-| Quantity | Measurement |
-|---|---:|
-| mem1 at Gen5 | 406.2 ns |
-| mem1 forced to Gen4 | 463.1 ns |
-| mem0 at Gen4 (other device) | 481.6 ns |
+| Quantity | Measurement | Session |
+|---|---:|---|
+| mem1 at Gen5 | 406.2 ns | `e8-20261123-153904` |
+| mem1 forced to Gen4 | 463.1 ns | `e8-20261123-153904` |
+| mem0 at Gen4 (other device) | 481.6 ns | `p20261113-193614` |
 
-(K = 1, idle, 4 GiB cold ring, n = 3)
+(K = 1, idle, 4 GiB cold ring; n = 3 per row)
 
-This decomposes the original 75.3 ns gap exactly:
+In that session the link term is +56.9 ns and the device term +18.5 ns, a
+75/25 split. The third row is from an earlier session, so this split is not a
+within-session contrast: it compares mem0 as it stood in E2 with mem1 as it
+stood in E8. The decomposition is therefore repeated independently inside each
+of the four campaign sessions, where all three quantities come from one boot
+and one retrain block:
 
-| Component | Value | Share |
-|---|---:|---:|
-| Link speed (same device, 32 → 16 GT/s) | **+56.8 ns** | **75%** |
-| Device identity (same rate, mem1 → mem0) | **+18.5 ns** | **25%** |
+| Session | mem1 Gen5 | mem1 Gen4 | mem0 Gen4 | Link | Device | Link share |
+|---|---:|---:|---:|---:|---:|---:|
+| s1 | 358.1 | 407.8 | 425.9 | +49.7 | +18.1 | 73% |
+| s2 | 349.5 | 409.6 | 428.9 | +60.2 | +19.3 | 76% |
+| s3 | 348.0 | 408.9 | 417.0 | +60.9 | +8.1 | 88% |
+| s4 | 358.4 | 410.4 | 421.7 | +52.0 | +11.4 | 82% |
+
+The link term is +50 to +61 ns and the device term +8 to +19 ns, so the link
+accounts for **73% to 88%** of the idle gap. The device term is the less stable
+of the two and is the one that moves with session state; the range above is the
+honest bound on it, and it is why we quote the idle split as a range rather
+than as the single 75% the first session happens to give.
 
 Under load the split moves decisively toward the link:
 
@@ -830,51 +855,59 @@ not measurable here. The cross-device gap is the link.
 numbers (406.2 → 405.5 ns idle, 988.5 → 979.0 ns loaded, 0.2% and 1.0%
 differences), and the machine's link configuration is unchanged.
 
-### 4.6.1 The mechanism is not serialisation time
+### 4.6.1 The cost is per access, not per transfer time
 
 The causal effect is established, but the obvious explanation for it is wrong.
 
 Gen4 ×8 and Gen5 ×8 differ by ~2.03 ns in the serialisation time of a 64-byte
 line (4.06 ns versus 2.03 ns at 15.75 and 31.5 GB/s). The measured idle effect
-is **56.8 ns — 28× larger**.
+is **56.8 ns, 28× larger**. That factor is the first and strongest evidence
+about the mechanism: whatever the link spends its time on, it is not moving the
+payload.
 
-To test whether the effect scales as 1/(link rate) — consistent with a fixed
-count of link-clock periods — we swept the upstream port through three rates
+The scaling then tests whether the effect is compatible with a per-access cost
+that follows the link clock. We swept the upstream port through three rates
 (Gen5, Gen4, Gen3) using the same `setpci` retrain method as §4.6, measuring
 at K = 1 idle each time. Defining r = 32 / (rate in GT/s), so r = 1 at Gen5,
 2 at Gen4, 4 at Gen3, the data fit a linear model:
 
-**L = C + P · r**,     C = 341.0 ns,   P = 62.8 ns
+**L = C + P · r**,     C = 341 ns,   P = 63 ns
 
 | Rate  | GT/s | r | Measured (ns) | Model (ns) | Error |
 |-------|-----:|--:|-----:|-----:|------:|
-| Gen5  |   32 | 1 | 403.8 | 403.8 | 0.0% |
-| Gen4  |   16 | 2 | 463.1 | 466.7 | −0.8% |
-| Gen3  |    8 | 4 | 594.2 | 592.4 | +0.3% |
+| Gen5  |   32 | 1 | 403.8 | 404 | 0.0% |
+| Gen4  |   16 | 2 | 463.1 | 467 | −0.8% |
+| Gen3  |    8 | 4 | 594.2 | 592 | +0.3% |
 
-*(The four-session repeat of this fit, with intervals on C and P, is in §4.7.)*
+All three points lie within 1% of a two-parameter line through three points.
+That is a consistency check, not a validation: with one degree of freedom left
+the residuals are small almost by construction. What carries weight is that
+the three points are monotonic in 1/rate and that no threshold behaviour is
+visible. C = 341 ns is the intercept of this session; the four-session repeat
+in §4.7 puts C between 287 and 315 ns, which is why C is quoted to the nearest
+nanosecond here and treated as a session property there. P = 63 ns is the added
+cost per halving of the rate, and the four-session fit puts P between 56 and
+65 ns.
 
-All three points agree with the linear prediction to within 1%. C is the
-device-side latency independent of link rate; P = 62.8 ns is the per-halving
-overhead. P / 2.03 ns ≈ 31: the overhead equals roughly 31 serialisation times,
-ruling out a one-transfer explanation by a factor of 28.
-
-The strictly proportional 1/rate scaling is consistent with a fixed pipeline
-length or credit round-trip measured in link-clock periods — both of which scale
-with 1/rate. It is inconsistent with an effect that saturates or steps at a
-particular rate threshold. The data fix the mechanism's class: a fixed number of
-link-clock periods per access, with P = 59 to 61 ns per halving of the rate.
-Pipeline depth, credit round-trip and PHY latency all belong to that class, and
-separating them takes vendor counters that this platform does not expose.
+A fixed number of link-clock periods per access predicts exactly this scaling.
+So does a cost that is fixed per byte, because the bytes per access are fixed
+too. What rules the per-byte reading out is the magnitude, 56.8 ns against a
+2.03 ns difference in transfer time, not the scaling. The comparison does not
+depend on the line size we chose: the saturation sweep puts the traffic at 140 B
+per access (§4.4), and at that granularity the transfer-time difference is
+4.5 ns, still 13× smaller than the measured effect. The data therefore fix the
+cost's unit, per access rather than per byte. They do not separate pipeline
+depth, credit round-trip and PHY latency, which all belong to that unit and
+which would take vendor counters this platform does not expose.
 
 Under load the effect becomes super-linear: at K = 1 loaded, Gen3 access time
-is 3.38× Gen5's, well beyond the rate ratio of 4 predicted by the linear idle
-model. Queueing amplifies the already-larger per-access cost as the link slows.
+is 3.38× Gen5's, far above the 1.47× the idle model predicts from the same
+intercept (though still below the 4× nominal rate ratio), so queueing turns a
+1.47× per-access cost into a 3.38× one.
 
 This matters for how the result should be used. The effect is real and
 attributable, but a model that predicts it from bandwidth arithmetic alone will
-underestimate it by more than an order of magnitude. The correct predictor is
-the number of link-clock periods in the device's pipeline, not payload size.
+underestimate it by more than an order of magnitude.
 
 ### 4.6.2 From link rate to application time
 
@@ -898,7 +931,12 @@ a fourth session is excluded for the reason given in §4.7.
 | Redis GET, pipeline 16 (throughput) | 0.90 [0.89, 0.90] | 0.74 [0.73, 0.74] |
 | Redis GET, pipeline 16, p99.9 | 1.11 [1.11, 1.12] | 1.34 [1.30, 1.39] |
 
-Intervals are 95% percentile intervals from a cluster bootstrap over cells.
+Intervals are 95% percentile intervals from a cluster bootstrap over cells. A
+cell here is one forced-retrain visit, so the interval describes replication
+within this design rather than session-to-session variation: the six cells
+behind each row spread 0.5% to 2.3% of their mean across sessions, and a reader
+should take these as the precision of one session's comparison rather than as a
+bound that covers a reboot.
 
 The ordering across applications is not explained by any single probe number,
 which is the point. Each application lands on the probe read at *its own*
@@ -913,9 +951,10 @@ concurrency, not at idle:
 | BFS, 4-thread load | 1.48 | K = 8, four threads: 1.70 |
 | PageRank, 4-thread load | 1.62 | K = 8, four threads: 1.70 |
 
-![Application slowdown at the two degraded rates, 95% intervals. The dashed lines
-are the probe read at K = 1 idle (1.15) and at K = 8 with one competing thread
-(1.35); each application sits on the line for its own concurrency.](figures/fig4-app-transfer.svg)
+![Figure 5: Application slowdown at the two degraded rates, with 95% intervals.
+The dashed lines are the probe read at K = 1 idle (1.15) and at K = 8 with one
+competing thread (1.35); at idle each application sits on the line for its own
+concurrency, and the correspondence loosens under external load.](figures/fig4-app-transfer.svg)
 
 So the idle dependency-chain probe — the instrument a procurement check would
 use — reports 1.15 where the same device costs a PageRank run 1.40, a 22%
@@ -949,14 +988,14 @@ measured on the same device at the same rate:
 
 | Rate | Ceiling (§4.4) | PageRank achieved | Share of ceiling | Time |
 |---|---:|---:|---:|---:|
-| Gen5 | 22.02 GB/s | 6.67 GB/s | 31% | 12.6 s |
-| Gen4 | 12.44 GB/s | 4.77 GB/s | 38% | 17.7 s |
-| Gen3 | 6.66 GB/s | 2.93 GB/s | 44% | 28.7 s |
+| Gen5 | 22.12 GB/s | 6.67 GB/s | 30% | 12.6 s |
+| Gen4 | 12.53 GB/s | 4.77 GB/s | 38% | 17.7 s |
+| Gen3 | 6.53 GB/s | 2.93 GB/s | 45% | 28.7 s |
 
-![PageRank wall time split into the bandwidth floor, the time the link must
-spend moving edge payload at its measured ceiling, and the remainder. The floor
-is under a third of the measured time at Gen5 and a little over 40% at
-Gen3.](figures/fig5-bandwidth-floor.svg)
+![Figure 6: PageRank wall time split into the bandwidth floor, the time the
+link must spend moving edge payload at its measured ceiling, and the remainder.
+The floor is under a third of the measured time at Gen5 and a little over 40%
+at Gen3.](figures/fig5-bandwidth-floor.svg)
 
 **PageRank never saturates the link.** It runs at less than half of the measured
 ceiling at every rate. The share grows as the link narrows, which is the
@@ -965,20 +1004,28 @@ throughput wall; a bandwidth-bound workload would sit near 100%.
 
 **Bandwidth alone over-predicts the slowdown.** A model attributing the whole
 effect to bandwidth predicts the time ratio as the ratio of ceilings: 1.77 at
-Gen4 and 3.31 at Gen3. Measured, the ratios are 1.40 and 2.28. The model
-over-predicts by 26% and 45%.
+Gen4 and 3.39 at Gen3. Measured, the ratios are 1.40 and 2.28. The model
+over-predicts by 26% and 49%.
 
 **Latency alone reproduces both.** Reading the probe at PageRank's own
 concurrency (§4.6.2) predicts 1.35 at Gen4 and 2.38 at Gen3, against 1.40 and
-2.28 measured, within 4% in both directions. At this application level the
+2.28 measured, within 5% in both directions. At this application level the
 per-access cost is the whole story.
 
-**The bandwidth floor imposes nothing.** At Gen3 the floor is
-84.2 / 6.66 = 12.6 s, indistinguishable from the 12.6 s the same workload takes
-at Gen5. Bandwidth places no lower bound at all on the Gen3 slowdown. An earlier
-draft put that floor at 16.2 s by assuming a constant link efficiency across
-rates; the measured ceilings replace the assumption and make the bandwidth
-component smaller, not larger.
+**The bandwidth floor is weak, not absent.** At Gen3 the floor is
+84.2 / 6.53 = 12.9 s, close to the 12.6 s the same workload takes at Gen5. It
+therefore bounds the Gen3/Gen5 ratio at about 1.0, which is not a constraint on
+the 2.28 the workload actually shows. An earlier draft put that floor at 16.2 s
+by assuming a constant link efficiency across rates; the measured ceilings
+replace the assumption and make the bandwidth component smaller, not larger.
+
+**Three models, ordered.** A constant-share model, which assumes PageRank takes
+the same fraction of the ceiling at every rate, predicts 3.39; the measured
+share rises from 30% to 45%, so that model is an upper bound on what bandwidth
+could explain. Reading the probe at PageRank's own concurrency predicts 2.38.
+The measurement is 2.28, and the floor is 1.0. The only model built on
+bandwidth overshoots the measurement, while the reading built on per-access
+latency lands within 5% of it.
 
 This is the conclusion of §4.6.1 reached from a different direction. There the
 effect was 28× larger than serialisation time, which rules out a per-transfer
@@ -1004,10 +1051,10 @@ boots.
 | mem0 | Gen4 | 427.4 | 419.4 | 1.66 | 5.70 |
 | mem0 | Gen3 | 558.6 | 543.8 | 2.30 | 10.46 |
 
-![Standard deviation of per-access cost within a boot (blue) and between boots
-(orange), K = 1 idle. For mem1 the between-boot value falls below the
-within-boot value at Gen5 and Gen4; mem0 at Gen3 is the one pair that reverses
-strongly.](figures/fig6-repeatability.svg)
+![Figure 7: Standard deviation of per-access cost within a boot (blue) and
+between boots (orange), K = 1 idle. For mem1 the between-boot value falls below
+the within-boot value at Gen5 and Gen4; mem0 at Gen3 is the one pair that
+reverses strongly.](figures/fig6-repeatability.svg)
 
 For mem1 at Gen5 and Gen4, between-boot variation is *smaller* than within-boot
 variation: retraining the link and rebooting the machine moves the result less
@@ -1024,18 +1071,20 @@ L = C + P·r in each of the four sessions:
 
 | Source | C | P |
 |---|---:|---:|
-| E9 (earlier session) | 341.0 ns | 62.8 ns |
+| E9 (earlier session) | 341 ns | 63 ns |
 | mem0, four fits | 307.4 ns [303.1, 312.4] | 60.5 ns [57.3, 63.5] |
 | mem1, four fits | 293.2 ns [287.5, 298.8] | 59.0 ns [57.0, 61.0] |
 
-The slope P is stable across devices and boots at 59–61 ns, and E9's 62.8 ns
-sits inside the mem0 interval. The intercept C is not: it moves by 14 ns
-between devices and by 13 ns across the sessions measured on this harness, with
-E9's 341 ns a further 34 ns above that range. C absorbs whatever system state
-changes. **P is the transportable quantity; C is a property of the session.** Normalising each session by its own local-DRAM reference does not
-remove C's variation, because C is a device-path intercept and the DRAM
-reference measures a different path — the DRAM reference is what makes the
-sessions comparable, not what fixes the intercept.
+The slope P is 60.5 ns for mem0 and 59.0 ns for mem1 across four fits each,
+with the individual fits spanning 56 to 65 ns; E9's 63 ns sits inside the mem0
+interval. The intercept C is not stable: it differs by 14 ns between devices
+and by 13 ns across the sessions measured on this harness, with E9's 341 ns a
+further 34 ns above that range. C absorbs whatever system state changes. **P
+is the transportable quantity; C is a property of the session.** Normalising
+each session by its own local-DRAM reference does not remove C's variation,
+because C is a device-path intercept and the DRAM reference measures a
+different path: the DRAM reference is what makes the sessions comparable, not
+what fixes the intercept.
 
 **One session was discarded.** The third session was taken with the CPU
 governor pinned on the probe cores only, so the eight GAPBS threads ran with
@@ -1043,22 +1092,22 @@ six cores still on `powersave` and the two sockets settled at 3.3 and 3.8 GHz.
 Its microbenchmark and Redis results were unaffected — both are dominated by
 the pinned core — but its application results were not, and they were dropped.
 The fix, pinning every CPU and verifying link width per cell, is now in the
-harness. It is the same class of error as the five in §3.5, and like them it
+harness. It is the same class of error as the six in §3.5, and like them it
 inverted a conclusion before it was found.
 
 ---
 
 ## 5. Discussion
 
-The results of §4 form one chain, and each link of it is measured. A CXL link can train below its advertised rate without any error being logged, and only the negotiated rate, compared with the advertised capability, shows it (§2.3). The standard check, idle latency, reports 18.5% for that degradation, but the same device costs 82.9% once eight threads compete for it (§4.2). The cost belongs to the link and not to the device: the same part sustains 22.02 GB/s at Gen5 and 12.44 GB/s at Gen4, and two devices at one rate are indistinguishable (§4.4, §4.6). It is paid per access, because it is 28 times what serialisation time predicts and follows 1/rate with a stable slope of 59 to 61 ns (§4.6.1, §4.7). It reaches applications at the size the probe shows when the probe is read at the application's own concurrency: PageRank slows 1.40 times at Gen4 against 1.15 times on the idle probe, and never uses more than 44% of the link (§4.6.2, §4.6.3). The three subsections below follow from this chain: what to do when choosing a link, what to monitor, and where the evidence stops.
+The results of §4 form one chain, and each link of it is measured. A CXL link can train below its advertised rate without any error being logged, and only the negotiated rate, compared with the advertised capability, shows it (§2.3). The standard check, idle latency, reports 18.5% for that degradation, but the same device costs 82.9% once eight threads compete for it (§4.2). The cost belongs to the link and not to the device: the same part sustains 22.1 GB/s at Gen5 and 12.5 GB/s at Gen4 under two independent instruments, and two devices at one rate are indistinguishable (§4.4, §4.6). It is paid per access, because it is 28 times what serialisation time predicts and follows 1/rate with a slope near 60 ns per halving (§4.6.1, §4.7). It reaches applications at the size the probe shows when the probe is read at the application's own concurrency: PageRank slows 1.40 times at Gen4 against 1.15 times on the idle probe, and never uses more than 45% of the link (§4.6.2, §4.6.3). The three subsections below follow from this chain: what to do when choosing a link, what to monitor, and where the evidence stops.
 
 ### 5.1 For procurement and configuration
 
 If a link decision is made on idle latency, the measured deficit of the degraded
-link is 18.5% — plausibly inside the noise band of a vendor's own
+link is 18.5%, plausibly inside the noise band of a vendor's own
 characterisation, and easy to dismiss.
 
-Under the three cost definitions of §4.2.1 the same measurement becomes 4.5×
+Under the three cost definitions of §4.2.1 the same measurement becomes 4.3–4.5×
 larger (ratio of gaps at eight threads), 9.8× larger (ratio of absolute
 per-access penalties), or 1.54× larger (ratio of latency ratios). Whichever
 definition a procurement process uses, the idle measurement is the smallest of
@@ -1104,8 +1153,8 @@ verification and can be automated with a startup service.
 differ in link speed and in physical identity. Forcing one device to retrain at
 the other's rate (§4.6) measures the link effect on an otherwise unchanged part
 and attributes 99% of the loaded gap to the link and 1% to the device. Once the
-rates match, the two devices agree to 1.5% in §4.6 and to 0.59% at four threads
-and above in §4.4.
+rates match, the two devices agree to 1.5% under load in §4.6 and to 0.7% at
+every rate in §4.4.
 
 **Root cause of the downgrade is unknown.** We established that it is a
 training downgrade (capability advertised, target set, actual lower, no errors)
@@ -1113,18 +1162,21 @@ on a path with two retimers, and that no other device in the machine is
 affected. Narrowing further requires board documentation or a physical
 intervention that would destroy the comparison we rely on.
 
-**Absolute bandwidth rests on a measured conversion.** §4.4 reports peak access
-rate times a constant of 144.1 B per access, calibrated on the cells where the
-device counters are complete (1 to 4 threads). At sixteen threads the device
-request counter under-reads by up to 40%, so we do not report the counter's own
-traffic total. The cross-rate and cross-device ratios, which carry the argument,
-are independent of the constant because it is applied identically to every cell.
+**Absolute bandwidth is now measured, not converted.** §4.4 reports bytes per
+second directly, from a streaming reader that needs no conversion. The chase
+figures shown alongside it apply a constant of 140.4 B per access, calibrated on
+the cells at one to four probes where the device counters are complete; we keep
+that constant as a cross-check only. Above sixteen probes the device request
+counter under-reads badly and the chase probe's access count stops tracking
+bytes, which is why no chase point above sixteen is used for capacity. The
+cross-rate and cross-device ratios, which carry the argument, hold under both
+instruments.
 
 **The claim rests on the range where the instrument is validated.** Concurrency
 equals K up to K = 8 (§3.4), and the 82.9% gap at eight competing threads (SD
-2.2, 95% interval about ±5.5 points) is measured inside that range and
-reproduced at 1.83 to 1.86 times by the independent forced-retrain campaign
-across two boots (§4.7). Beyond it, the K = 16 probe has an effective
+4.4, 95% interval about ±11 points) is measured inside that range and
+reproduced across devices at one fixed rate, at 83.6% and 84.9% (§4.6). Beyond
+it, the K = 16 probe has an effective
 concurrency below nominal (null ratio 1.22, and 1.68 at K = 32), so its
 125.7% at sixteen threads (±27 points on three repetitions) is a lower bound on
 the trend and supports no numerical claim. Nothing in the mechanism or the
@@ -1158,6 +1210,21 @@ concurrency the service actually runs at, and at idle it recovers the
 application's response to within five percentage points in all three of our
 graph workloads.
 
+**One platform, and which quantities we expect to survive it.** Every number
+here comes from one dual-socket Granite Rapids server, one CXL part model, one
+retimer topology and one BIOS. The quantities do not all travel equally, and it
+is worth saying which are which. We expect the following to transfer: the
+direction and load dependence of the effect, the rule that an application
+tracks the probe at its own concurrency, the cost's unit (per access rather than
+per byte), and the slope P, which should scale with the nominal rate ratio
+rather than with absolute nanoseconds. We expect the following to be
+board-specific: the absolute latencies, the intercept C, the 28× ratio to
+serialisation time, the 70% ceiling at Gen5, and the 45% link share of
+PageRank. A second platform would test two things that this one cannot: whether
+P scales with the nominal rate ratio, and whether the loaded-gap amplification
+survives a different retimer topology. We report the transferable layer as a
+claim and the board-specific layer as a measurement on this board.
+
 **Redis is measured over a Unix socket on one machine.** Its single-request
 path is dominated by scheduling and loopback rather than by memory access, so
 its 1.06× p99 is a lower bound on what a network-attached deployment would see.
@@ -1168,35 +1235,48 @@ representative one.
 
 ## 6. Related Work
 
-**CXL characterisation.** Melody (ASPLOS'25) is the most comprehensive study to
-date: 265 workloads across 4 CXL type-3 devices under 7 memory latency
-configurations spanning 140–410 ns, on 5 platforms. It establishes CXL tail
-latency as a first-order concern and covers prefetcher effects.
+**Real-device characterisation.** Three studies measure genuine CXL hardware and
+between them define the protocol we criticise. *Demystifying CXL Memory with
+Genuine CXL-Ready Systems and Devices* (MICRO'23) gives the first comprehensive
+evaluation of real CXL devices, with microbenchmarks and the CPU-CXL interplay.
+*Performance Characterization of CXL Memory and Its Use Cases* (IPDPS'25)
+characterises three expansion cards and their application impact. Melody
+(ASPLOS'25) is the largest: 265 workloads across four type-3 devices under seven
+latency configurations spanning 140–410 ns on five platforms.
 
-Our contribution is complementary: Melody supplies performance numbers across
-devices and workloads, and we identify an error structure in how such numbers
-are obtained when a link silently trains below its advertised rate.
+All three report latency at whatever rate the device happened to negotiate, and
+none treats negotiated rate as a variable. Our question is orthogonal to theirs:
+not how fast CXL is, but what a configuration costs when the rate is not the one
+assumed. Melody's seven levels are not a link-rate sweep either; they are a
+spectrum assembled from four measured devices (214, 239, 271 and 394 ns) and
+three NUMA-emulated points (140 and 190 ns on SKX2S, the latter by reducing
+uncore frequency, and 410 ns on SKX8S). Their variation comes from vendor memory
+controller scheduling, row-buffer and thermal policy, and DDR4 versus DDR5
+choices, not from the link. Melody's 31 traffic-generating threads inject load
+but do not define those levels. A spectrum built that way would not surface a
+link-training downgrade, because link speed is not among its axes.
 
-The two studies vary different things. Melody's 7 latency levels are not an
-adjustable injection knob and not a sweep of negotiated link rates; they are a
-latency spectrum assembled from two sources: the measured local access latency
-of four real CXL devices (214, 239, 271, and 394 ns), plus three NUMA-emulated
-CXL configurations on multi-socket platforms (140 and 190 ns on SKX2S — the
-latter obtained by reducing uncore frequency — and 410 ns on SKX8S). All four
-devices run as CXL 1.1 type-3 expanders; three use ×8 PCIe 5.0 lanes with one
-memory channel, one uses ×16 with two. Their latency differences come from
-vendor MC scheduling, row-buffer and thermal policy, and DDR4 versus DDR5
-implementation choices — not from negotiated link speed, which Melody does not
-sweep.
+**Link training as a failure class.** The PCIe test literature documents
+intermittent link-training failures, signal-integrity problems and their
+performance consequences as a known class (ITC'25). We do not claim the
+phenomenon is new. What contributions 1 and 3 add is a measurement of what such
+a downgrade costs once the system is busy, and a one-line check that detects it.
 
-Where Melody holds the link fixed and varies device-internal implementation, we
-hold device implementation fixed and vary the link. The 31 traffic-generating
-threads in Melody's loaded-latency runs do inject 0–20K cycles of delay, but
-that is a load-generation mechanism, not the definition of the 7 levels.
+**PMU-based CXL.mem profiling.** PathFinder (SIGCOMM'25) builds a CXL.mem
+profiler from existing hardware PMUs, with path construction, stall-cycle
+breakdown and an interference analyser, applied to seven case studies. Sections
+4.3 and 4.4 use the same device-scoped counters, and we do not present the
+method as new: the contribution there is using them to separate a link limit
+from a device service limit, which is a different question from path
+attribution.
 
-This distinction is what makes our result non-redundant: Melody's spectrum
-would not surface a link-training downgrade, because none of its five axes is
-link speed.
+**Concurrent work on load-dependent profiling.** Light-load and heavy-load
+latency profiling have been proposed for CXL memory tiers as a methodology in
+their own right, and the observation that average idle latency does not
+characterise performance under contention is not ours to claim. What a load
+sweep alone cannot supply is attribution: a change in the gap under load is
+consistent with a link effect, a device effect or a queueing effect, and
+separating them takes the intervention of §4.6.
 
 **Interference.** Mercury (arXiv 2412.08938) characterises intra-tier
 interference in tiered memory and designs a QoS system around it, reporting
@@ -1211,8 +1291,8 @@ addresses observability for co-located tiers.
 load latency on Xeon 6 and finds CXL contributes ~26% at the median while
 CPU-internal components contribute 47%, concluding that for well-tuned devices
 CXL is neither the dominant latency source nor the dominant source of variance.
-Our result is not in conflict: we study a *mis-tuned* device. That is precisely
-the case where CXL's contribution becomes visible — and where the standard
+Our result is not in conflict: we study a *mis-tuned* device, which is precisely
+the case where CXL's contribution becomes visible and where the standard
 evaluation method hides it.
 
 **Measurement methodology.** The pitfalls in §3.5 are individually documented,
@@ -1229,25 +1309,29 @@ Two CXL devices, identical in model and firmware, adjacent serial numbers, same
 machine. One trained at Gen4 while the system asked for Gen5, and no error was
 recorded. At idle, the degraded link costs 18.5%. A single competing thread
 doubles that. Under eight competing threads, measured with the K = 8 probe, it
-is 82.9%, and an independent forced-retrain campaign across two boots reproduces
-it. A K = 16 probe continues upward to 125.7% at sixteen threads, but that
-figure carries a ±27 point interval and we rest nothing on it.
+is 82.9% (SD 4.4), and a cross-device pairing at one fixed rate reproduces it
+at 83.6% and 84.9%. A K = 16 probe continues upward to 125.7% at sixteen
+threads, but that figure carries a ±27 point interval and we rest nothing on it.
 
 The gap is the link, not the devices. Forcing one device to retrain at the
-other's rate — same hardware, only the negotiated speed changed — attributes 99%
-of the loaded gap to link speed and 1% to device identity. Put both devices at
-the same rate and they agree to within 1.5%.
+other's rate, with the same hardware and only the negotiated speed changed,
+attributes 73 to 88% of the idle gap and 99% of the loaded gap to the link. Put
+both devices at the same rate and they agree to within 1.5%.
 
-The method used to make link configuration decisions — idle latency — ranks the
-two correctly but measures the smallest of the three available cost figures:
-4.5× smaller than the ratio of gaps, 9.8× smaller than the ratio of absolute
-per-access penalties. It is not wrong about the direction. It is wrong about the
-size, and it is wrong in the regime that matters.
+The method used to make link configuration decisions, idle latency, ranks the
+two correctly but reports the smallest of the three available cost figures: 4.3
+to 4.5 times less than the ratio of gaps, 9.8 times less than the ratio of
+absolute per-access penalties. It is not wrong about the direction. It is wrong
+about the size, and it is wrong in the regime that matters.
 
-And the size is not predictable from bandwidth. Halving the link rate costs
-28× the difference in serialisation time. Whatever the link clock is governing
-— pipeline depth, credit round-trip, PHY latency — a bandwidth model will
-understate it by more than an order of magnitude.
+And the size is not predictable from bandwidth. Halving the link rate costs 28
+times the difference in serialisation time. Whatever the link clock governs,
+whether pipeline depth, credit round-trip or PHY latency, a bandwidth model
+will understate it by more than an order of magnitude.
+
+The cheap response is not another benchmark. It is to compare negotiated link
+speed against advertised capability after every maintenance cycle, and to
+measure a candidate link under the load it will actually carry.
 
 ---
 
@@ -1295,13 +1379,26 @@ well-tuned devices.
 and 32.0 GT/s (Gen5), including the Link Control 2 "Target Link Speed" field and
 the 128b/130b encoding used in the bandwidth arithmetic of §4.4.
 
-### Removed from an earlier draft
+**[9] [U]** *Demystifying CXL memory with genuine CXL-ready systems and
+devices.* MICRO 2023. DOI 10.1145/3613424.3614256. First comprehensive
+evaluation of real CXL devices, with microbenchmarks and the CPU-CXL interplay.
+*Author list to be confirmed from the published version.*
 
-An earlier version asserted that a Gen5-capable device costs "roughly twice as
-much in retimers, board material, and connector quality" as a Gen4 design. No
-source was cited and none was found; the claim has been deleted from §5.1.
+**[10] [U]** *Performance characterization of CXL memory and its use cases.*
+IPDPS 2025. DOI 10.1109/ipdps64566.2025.00097. Characterises three genuine CXL
+expansion cards and their application impact. *Author list to be confirmed.*
 
----
+**[11] [U]** *Understanding and profiling CXL.mem using hardware performance
+monitoring units* (PathFinder). SIGCOMM 2025. DOI 10.1145/3718958.3750479.
+Builds a CXL.mem profiler from existing PMUs, with path construction,
+stall-cycle breakdown and an interference analyzer. *Author list to be
+confirmed.*
+
+**[12] [U]** *Why is rigorous PCIe LTSSM testing a key to robust and reliable
+systems?* ITC 2025. DOI 10.1109/itc58126.2025.00066. Data-centre case study of
+link training state machine testing, covering intermittent link-training
+failures, signal-integrity issues and the resulting performance degradation.
+*Author list to be confirmed.*
 
 ## Appendix A: Reproduction
 
@@ -1328,11 +1425,15 @@ sudo python3 -I campaign.py --blocks 1 --seed 1 --out runs/s1-<stamp>
 ```
 
 The campaign needs GAPBS, Redis 7.2.6, a scale-26 Kronecker graph (9 GB) and a
-streaming bandwidth probe (`bw.c`); all build without root and are not
-versioned.
+streaming bandwidth probe (`bw.c`); all build without root.
 
-Raw per-access samples are not versioned (2.1 GB); summaries and every
-per-run `mc.lat.bin` are.
+**Artifact.** The measurement harness, the analysis scripts, the per-run
+summaries that every number in §4 is derived from, and the raw per-access
+sample for each run (`mc.lat.bin`, one uint32 per round) are available from the
+authors on request, and will be deposited in a public archive on acceptance.
+The full raw sample set is 2.1 GB; the harness regenerates it with the commands
+above. Appendix B records which run supplies each number, so a reader can check
+any single cell against the matching artifact.
 
 ## Appendix B: Data provenance
 
@@ -1340,3 +1441,57 @@ Every number in §4 is derived from `mc.lat.bin` (one uint32 per round, TSC
 cycles) via `rebuild_results.py`, with
 `ns_per_access = mean_round_cycles / 2.3 / K`. The E1 data set
 (`runs/p20261113-195247`) is excluded as described in P4.
+
+The table below records, for each quantity the paper states in prose, the run
+that produced it and the value recomputed from that run's raw output. It exists
+because one cell — mem1 at Gen5, K = 1, idle — is quoted in four sections and
+comes from four different campaigns; without a ledger a reader cannot tell which
+session a given absolute latency belongs to. A number that recurs across
+sections is expected to differ slightly between them, and the run id says why.
+
+| Section | Quantity | Value | Run | n |
+|---|---|---|---:|---:|
+| §2.3 | mem1 Gen5 K=1 idle, post-reboot natural experiment | 403.8 ns | `e9-20261123-172157` | 2 |
+| §4.1 | idle gap K=1 (n2 vs n3) | 19.8% | `p20261113-193614` | 3 |
+| §4.1 | idle gap K=8 (n2 vs n3) | 19.3% | `p20261113-193614` | 3 |
+| §4.1 | CXL/DRAM at K=1 | 2.79× | `p20261113-193614` | 3 |
+| §4.1 | CXL/DRAM at K=32 | 2.22× | `p20261113-193614` | 3 |
+| §4.2 | load 0: mem0 / mem1 / gap | 89.5 / 75.5 / 18.5% | `p20261116-162039` | 3 |
+| §4.2 | load 1: mem0 / mem1 / gap | 115.8 / 83.6 / 38.6% | `p20261116-162039` | 3 |
+| §4.2 | load 2: mem0 / mem1 / gap | 184.5 / 113.3 / 62.8% | `p20261116-162039` | 3 |
+| §4.2 | load 4: mem0 / mem1 / gap | 243.2 / 143.3 / 69.7% | `p20261116-162039` | 3 |
+| §4.2 | load 8: mem0 / mem1 / gap | 302.4 / 165.3 / 82.9% | `p20261116-162039` | 3 |
+| §4.2 | load 16: mem0 / mem1 / gap | 866.2 / 472.5 / 83.3% | `p20261116-162039` | 3 |
+| §4.2 | three 8-thread repetitions | 80.2 / 88.0 / 80.6% | `p20261116-162039` | 3 |
+| §4.2 | 95% t-interval on the 8-thread gap | ±10.9 points | `p20261116-162039` | 3 |
+| §4.2 | K=16 gap at 16 threads | 125.7% | `p20261117-181603` | 3 |
+| §4.2 | E1b loaded gap, K=1 / K=8 / K=32 (4 load threads) | 59.7 / 68.5 / 64.2% | `p20261116-152618` | 3 |
+| §4.3 | node 2 2×2: local/idle, local/same-device, cross/idle, cross/same-device | 779.9 / 1592.0 / 881.9 / 1537.4 ns | `p20261113-200454` | 3 |
+| §4.4 | chase peak rate Gen5/Gen4/Gen3, T ≤ 16 | 152.96 / 86.49 / 46.21 M/s | `sat2-20261130-1349` | 30 |
+| §4.4 | streaming Gen5/Gen4/Gen3, mem0 | 22.12 / 12.53 / 6.53 GB/s | `n1b-20261201-1528` | 6 |
+| §4.4 | streaming Gen5/Gen4/Gen3, mem1 | 22.27 / 12.54 / 6.54 GB/s | `n1b-20261201-1528` | 6 |
+| §4.5 | CPU0→node0 K=1 / K=8 | 178.7 / 38.4 ns | `e5-20261120-150555` | 3 |
+| §4.5 | CPU16→node1 K=1 / K=8 | 177.9 / 38.4 ns | `e5-20261120-150555` | 3 |
+| §4.5 | CPU0→node1 K=1 / K=8 | 572.7 / 109.9 ns | `e5-20261120-150555` | 3 |
+| §4.5 | CPU16→node0 K=1 / K=8 | 581.7 / 112.0 ns | `e5-20261120-150555` | 3 |
+| §4.6 | mem1 Gen5 / mem1 forced Gen4 / mem0 Gen4, K=1 idle | 406.2 / 463.1 / 481.6 ns | `e8-20261123-153904` + `p20261113-193614` | 3 |
+| §4.6 | no-drift recheck, Gen5 before → after | 406.2 → 405.5 ns | `e8-20261123-153904` | 3 |
+| §4.6 | loaded K=1: mem1 Gen5 / forced Gen4 / mem0 Gen4 | 988.5 / 1587.1 / 1592.1 ns | `e8-20261123-153904` | 3 |
+| §4.6.1 | Gen5 / Gen4 / Gen3, K=1 idle | 403.8 / 463.1 / 594.2 ns | `e9-20261123-172157` | 2 |
+| §4.6.2 | PageRank, idle / 4-thread load, Gen4/Gen5 | 1.40 / 1.62 | planB s1,s2,s4 | 6 |
+| §4.6.2 | PageRank, idle / 4-thread load, Gen3/Gen5 | 2.28 / 3.07 | planB s1,s2,s4 | 6 |
+| §4.6.2 | BFS, idle / 4-thread load, Gen4/Gen5 | 1.36 / 1.48 | planB s1,s2,s4 | 6 |
+| §4.6.2 | BFS, idle / 4-thread load, Gen3/Gen5 | 2.38 / 2.55 | planB s1,s2,s4 | 6 |
+| §4.6.2 | connected components, idle / 4-thread load, Gen4/Gen5 | 1.17 / 1.54 | planB s1,s2,s4 | 6 |
+| §4.6.2 | connected components, idle / 4-thread load, Gen3/Gen5 | 1.95 / 2.75 | planB s1,s2,s4 | 6 |
+| §4.7 | mem1 Gen5 / Gen4 / Gen3, K=1 idle | 353.5 / 409.2 / 529.8 ns | planB s1–s4 | 4 |
+| §4.7 | mem0 Gen5 / Gen4 / Gen3, K=1 idle | 371.2 / 423.4 / 551.2 ns | planB s1–s4 | 4 |
+
+Repetition counts and session membership: `p20261113-193614`, `p20261116-162039`,
+`p20261116-152618`, `p20261117-181603`, `p20261113-200454` and
+`e5-20261120-150555` are three repetitions per cell; `e8-20261123-153904` is
+three; `e9-20261123-172157` is two; the planB campaign is four sessions over two
+boots, with the application cells of s3 dropped (§4.7) and the microbenchmark
+cells of s3 kept. The rate labels are the negotiated rates, read back from both
+ends of the link in every cell; the CXL memdev numbering changes between boots,
+so every cell records the device-to-PMU mapping resolved from the PCI address.

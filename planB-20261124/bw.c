@@ -24,8 +24,11 @@ int main(int argc, char **argv) {
     sum += acc;
   }
   double dt = omp_get_wtime() - t0;
+  /* bytes/1e9, not GiB: the buffer is gb * 2^30 bytes, so dividing gb by dt
+     would report GiB/s and read 7.4% high against the probe's GB/s. */
+  double gb_si = (double)gb * (double)(1UL << 30) / 1e9;
   printf("BWRESULT gb=%zu seconds=%.4f gbps=%.3f checksum=%lu\n",
-         gb, dt, gb / dt, (unsigned long)sum);
+         gb, dt, gb_si / dt, (unsigned long)sum);
   free(a);
   return 0;
 }

@@ -56,7 +56,43 @@ Smoke test without root (counters will report `no counters opened`):
 One full sweep is 2 devices x 3 rates x 5 thread counts = 30 cells at roughly
 12 s each, about 7 minutes, plus retrain time.
 
+## N1: is the Gen5 plateau the link or the probe?
+
+`sat2-20261130-1349` leaves one question open: at Gen5 the chase probe reaches
+70% of nominal, but its aggregate rate still rose 19% from T=8 to T=16 while
+Gen4 and Gen3 were flat. Two additions close it.
+
+**N1a, same instrument, more probes.** The pool now continues past the 16
+hardware threads campaign.py used (15 physical cores plus one sibling of the
+probe CPU) into the socket's remaining SMT siblings, 31 in total. The first 16
+entries are unchanged, so every T <= 16 cell reproduces. Beyond 16 the probes
+share physical cores, so the discriminator is aggregate access rate and
+`ddr_casrd/s`, not per-probe rate; each record now carries `cpus` and
+`physical_cores`.
+
+    sudo python3 -I saturate.py --stage sweep --threads 1,2,4,8,16,24,31 \
+         --out runs/n1a-$(date +%Y%m%d-%H%M)
+
+**N1b, an independent instrument.** `bwsweep.py` drives a streaming reader
+(`planB-20261124/bw.c`, OpenMP, no load-queue limit) at each forced rate and
+reports GB/s against both the nominal rate and the chase probe's ceiling. It
+also fixes a unit error in `bw.c`, which reported GiB/s labelled GB/s: the
+buffer is `gb * 2^30` bytes, so the printed figure was 7.4% high.
+
+    sudo python3 -I bwsweep.py --out runs/n1b-$(date +%Y%m%d-%H%M)
+
+Decision rule: if Gen5 rises with threads while Gen4/Gen3 stay flat, the Gen5
+ceiling was probe-limited and §4.4 must report it as a lower bound; if all
+three are flat, the ratio argument stands unchanged. Threshold to watch: at
+more than 24.9 GB/s the Gen4/Gen5 ratio falls below the nominal 0.5, and at
+more than 26.6 GB/s the Gen3/Gen5 ratio falls below 0.25, so §4.4's "slightly
+above nominal" sentence no longer holds.
+
 ## Constraints
 
 Root is required twice: `setpci` for the retrain, and `perf_event_paranoid=4`
 for the counters. Rates below Gen3 are refused; Gen2 crashed the machine in E9.
+
+`bwsweep.py` allocates `--gb` per run on the device's node; 31 probes at 1 GiB
+each need about 31 GiB of the target node, so check `numactl -H` first when
+running the T=31 point on node 2.

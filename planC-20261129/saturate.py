@@ -36,8 +36,33 @@ SAMPLE_N = 200_000_000          # at the slowest per-probe rate seen (T=16,
 WARMUP_S = 2.0
 WINDOW_S = 2.5
 THREADS = [1, 2, 4, 8, 16]
+# Probe CPUs available on the device's own socket. campaign.py's pool stops at
+# the 16 hardware threads the kernel gave it (15 physical cores plus one SMT
+# sibling of the probe CPU); a socket has 32, so extending the pool with the
+# remaining siblings lets T go past 16. The first 16 entries are byte-identical
+# to campaign.py's pool, so every T <= 16 cell is unchanged and only the new
+# points carry SMT sharing. Beyond 16, probes share physical cores, so the
+# discriminator is aggregate access rate and ddr_casrd/s, not per-probe rate.
+POOL = {
+    'mem0': list(range(1, 16)) + [32] + list(range(33, 48)),   # 1-15, 32, 33-47
+    'mem1': list(range(17, 32)) + list(range(48, 64)),         # 17-31, 48-63
+}
+SIBLING_MOD = 32                 # sibling pairs are c and c+32 on this box
+DEVNAMES = ['mem1', 'mem0']
 OUT = None
 PMUMAP = {}
+
+
+def probe_cpus(dev, nthreads):
+    pool = POOL[dev['name']]
+    if nthreads > len(pool):
+        raise SystemExit(f'{dev["name"]}: {nthreads} probes requested, '
+                         f'pool has {len(pool)}')
+    return pool[:nthreads]
+
+
+def physical_cores(cpus):
+    return len({c % SIBLING_MOD for c in cpus})
 
 
 def log(m):
@@ -89,7 +114,7 @@ def pmu_map():
 
 def run_probes(dev, nthreads, tag, samples=SAMPLE_N):
     """Start nthreads independent K=8 probes bound to the device's socket."""
-    cpus = dev['pool'][:nthreads]
+    cpus = probe_cpus(dev, nthreads)
     procs = []
     for c in cpus:
         d = OUT / 'micro' / f'{tag}-cpu{c}'
@@ -133,6 +158,7 @@ def stop_probes(procs):
 def cell(dev, rate_label, nthreads):
     """One measurement: T probes running, counters read over the same window."""
     tag = f'{dev["name"]}-{rate_label}-t{nthreads}'
+    cpus = probe_cpus(dev, nthreads)
     procs = run_probes(dev, nthreads, tag)
     time.sleep(WARMUP_S)
     counters = read_counters(WINDOW_S)
@@ -140,6 +166,7 @@ def cell(dev, rate_label, nthreads):
     agg = sum(rates) if rates else 0.0
     rec = {'kind': 'sweep', 'device': dev['name'], 'node': dev['node'],
            'rate': rate_label, 'threads': nthreads, 'tag': tag,
+           'cpus': cpus, 'physical_cores': physical_cores(cpus),
            'probe_rates': rates, 'aggregate_access_per_s': agg,
            'probes_alive_at_window_end': alive,
            'ns_per_access': sum(lat) / len(lat) if lat else None,
@@ -202,7 +229,7 @@ def calibrate():
 def sweep():
     """Thread sweep per (device, rate)."""
     rng = random_order()
-    for dev_name in ('mem1', 'mem0'):
+    for dev_name in DEVNAMES:
         dev = next(d for d in C.DEVICES if d['name'] == dev_name)
         for label, enc, gt in rng:
             C.force_rate(dev, enc, gt)
@@ -219,14 +246,16 @@ def random_order():
 
 
 def main():
-    global OUT, THREADS, PMUMAP
+    global OUT, THREADS, PMUMAP, DEVNAMES
     ap = argparse.ArgumentParser()
     ap.add_argument('--stage', choices=['calibrate', 'sweep', 'all'], default='all')
     ap.add_argument('--out', required=True)
     ap.add_argument('--dry', action='store_true')
     ap.add_argument('--threads', default=','.join(map(str, THREADS)))
+    ap.add_argument('--devices', default=','.join(DEVNAMES))
     a = ap.parse_args()
     THREADS = [int(x) for x in a.threads.split(',')]
+    DEVNAMES = [x for x in a.devices.split(',') if x]
     OUT = Path(a.out).resolve()
     (OUT / 'micro').mkdir(parents=True, exist_ok=True)
     C.RUNDIR = OUT          # campaign's log() writes into RUNDIR
