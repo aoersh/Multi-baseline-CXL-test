@@ -867,11 +867,11 @@ which device is at which rate:
 
 | K = 8, 8 load threads | mem0 | mem1 |
 |---|---:|---:|
-| Gen4 | 336.0 ns | 340.4 ns |
-| Gen5 | 184.2 ns | 183.1 ns |
+| Gen4 | 336.00 ns | 340.42 ns |
+| Gen5 | 184.16 ns | 183.12 ns |
 
-The gap is mem0 at Gen4 over mem1 at Gen5, 336.0 / 183.1 = 83.5%, and the
-reverse pairing 340.4 / 184.2 = 84.9%. Both reproduce the 82.9% of §4.2 from a
+The gap is mem0 at Gen4 over mem1 at Gen5, 336.00 / 183.12 = 1.8349, 83.5%, and
+the reverse pairing 340.42 / 184.16 = 1.8485, 84.9%. Both reproduce the 82.9% of §4.2 from a
 pairing that does not depend on the accidental contrast, and they are the two
 numbers quoted in the abstract, contribution 2, §4.2.1 and §7.
 
@@ -959,11 +959,11 @@ Each ratio is formed within a cell, with Gen4 and Gen5 measured back to back on
 the same device in the same session, so session-level drift in the absolute
 times cancels in the ratio instead of inflating it. As a check, recomputing
 each ratio from the three session means and taking a t-interval over the three
-sessions gives bounds within two percentage points of those above for every row
-except the tail latency. The session means themselves agree to within 0.8% of
-each other for every row but that one; the widest is connected components under
-four threads at Gen3, whose three sessions give 2.777, 2.737 and 2.748. The
-ratios are therefore stable across boots, not an artefact of pooling cells. The exception is the Redis p99.9 at Gen3, whose three session
+sessions gives a half-width of at most 2% of the row mean for every row except
+the tail. For connected components under four threads at Gen3, the widest of the
+graph workloads, the three sessions give 2.777, 2.737 and 2.748, mean 2.754,
+SD 0.021, and a 95% t-interval of 2.70 to 2.81. The ratios are therefore stable
+across boots, not an artefact of pooling cells. The exception is the Redis p99.9 at Gen3, whose three session
 means are 1.44, 1.27 and 1.30: a tail metric is set by rare, session-dependent
 events, so we report its session interval rather than the pooled one.
 
