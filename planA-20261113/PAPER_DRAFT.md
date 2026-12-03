@@ -10,7 +10,7 @@ identical model, firmware and adjacent serial numbers, on one dual-socket
 Granite Rapids server, whose PCIe links trained at 16 and 32 GT/s. Both
 advertise 32 GT/s, the system requests it, and no AER error is logged: the
 degradation is invisible to every health check except a comparison of negotiated
-speed against advertised capability, and it cleared on a reboot.
+against advertised speed, and it cleared on a reboot.
 
 Measured with a dependency-chain probe at K = 8 in-flight loads, the slower
 device costs 18.5% more per access when idle. The gap grows with load: the first
@@ -21,9 +21,9 @@ cost by a factor of 4.3 to 4.5.
 
 We establish the cause rather than infer it. Forcing one device to retrain at
 the other's rate, on unchanged hardware, attributes 73-88% of the idle gap and
-99% of the loaded gap to the link. Two independent instruments agree the part
-delivers 22.1 GB/s at Gen5 against 12.5 at Gen4, so the device is not at a
-service limit. The effect is 28 times the difference in serialisation time and
+99% of the loaded gap to the link. Two instruments agree the part delivers
+22.1 GB/s at Gen5 against 12.5 at Gen4, so the device is not at a service
+limit. The effect is 28 times the difference in serialisation time and
 scales as 1/rate: the link is paid per access, not per byte.
 
 Bandwidth, measured directly rather than assumed, explains neither the magnitude
@@ -95,9 +95,10 @@ Contributions:
    §4.6.3).** PageRank 1.40×, BFS 1.36× and connected components 1.17× at Gen4,
    and Redis losing 10% of pipelined throughput with its p99.9 up 1.34× at
    Gen3. Each application matches the probe read at its own concurrency rather
-   than at idle, which turns the transfer from an unknown into a rule. Bandwidth
-   cannot supply that rule: PageRank never exceeds 45% of the link, and a
-   bandwidth-only model over-predicts the slowdown at both rates.
+   than at idle, which turns the transfer from an unknown into a bounded
+   prediction. Bandwidth cannot supply that prediction: PageRank never exceeds
+   45% of the link, and a bandwidth-only model over-predicts the slowdown at
+   both rates.
 
 Three supporting controls are folded into these four rather than listed
 separately. The concurrency instrument is validated against a null hypothesis up
@@ -432,7 +433,7 @@ MLP and the fixed component dominates less.
 ### 4.2 Under load: the gap grows to 82.9%
 
 ![Link-speed gap versus competing load. Both probes agree to within 1-5
-percentage points up to 8 load threads, then diverge — the K=8 plateau is a
+percentage points up to 8 load threads, then diverge: the K=8 plateau is a
 property of the probe, not of the device.](figures/fig1-linkgap-vs-load.svg)
 
 *Figure 2: Link-speed gap (node2 Gen4 vs node3 Gen5, same socket, same CPU)
@@ -509,8 +510,11 @@ in nanoseconds:
 | 8 | 137.1 | **9.8×** |
 
 This is the correct metric for a throughput-oriented decision: it is the extra
-time each access pays. It is larger than (i) because both devices get slower
-under load, so the *relative* gap grows more slowly than the *absolute* one.
+time each access pays. Both terms come from the same K = 8 throughput metric,
+so the difference is a per-access cost, not a difference of single-access
+latencies; §3.3 explains why that distinction matters. It is larger than (i)
+because both devices get slower under load, so the *relative* gap grows more
+slowly than the *absolute* one.
 
 **(iii) Ratio of latency ratios** — how much worse the Gen4 device is relative
 to Gen5:
@@ -929,14 +933,19 @@ a fourth session is excluded for the reason given in §4.7.
 | Connected components, 4-thread load | 1.54 [1.53, 1.54] | 2.75 [2.74, 2.77] |
 | Redis GET, pipeline 1 (throughput) | 0.94 [0.93, 0.94] | 0.84 [0.83, 0.84] |
 | Redis GET, pipeline 16 (throughput) | 0.90 [0.89, 0.90] | 0.74 [0.73, 0.74] |
-| Redis GET, pipeline 16, p99.9 | 1.11 [1.11, 1.12] | 1.34 [1.30, 1.39] |
+| Redis GET, pipeline 16, p99.9 | 1.11 [1.11, 1.12] | 1.34 [1.12, 1.56] |
 
-Intervals are 95% percentile intervals from a cluster bootstrap over cells. A
-cell here is one forced-retrain visit, so the interval describes replication
-within this design rather than session-to-session variation: the six cells
-behind each row spread 0.5% to 2.3% of their mean across sessions, and a reader
-should take these as the precision of one session's comparison rather than as a
-bound that covers a reboot.
+Intervals are 95% percentile intervals from a cluster bootstrap over cells,
+where a cell is one forced-retrain visit: one session, one device, one block.
+Each ratio is formed within a cell, with Gen4 and Gen5 measured back to back on
+the same device in the same session, so session-level drift in the absolute
+times cancels in the ratio instead of inflating it. As a check, recomputing
+each ratio from the three session means and taking a t-interval over the three
+sessions gives bounds within two percentage points of those above for every row
+except the tail latency; the ratios are stable across boots, not an artefact of
+pooling cells. The exception is the Redis p99.9 at Gen3, whose three session
+means are 1.44, 1.27 and 1.30: a tail metric is set by rare, session-dependent
+events, so we report its session interval rather than the pooled one.
 
 The ordering across applications is not explained by any single probe number,
 which is the point. Each application lands on the probe read at *its own*
@@ -1205,7 +1214,7 @@ load levels, and the transfer function turns out to be bounded rather than
 open: 1.17× to 1.40× at Gen4 idle, with each application matching the probe at
 its own concurrency. What we do not supply is a specific production service's
 number, because that depends on its MLP and on its share of time in this tier.
-The MLP-matching rule in §4.6.2 is how to obtain it: measure the probe at the
+The MLP-matching procedure in §4.6.2 is how to obtain it: measure the probe at the
 concurrency the service actually runs at, and at idle it recovers the
 application's response to within five percentage points in all three of our
 graph workloads.

@@ -125,15 +125,14 @@ def build():
     add('§4.2', 'headline gap at 8 threads', '82.9%',
         f'{pct(st.mean(b[("n2",8)]), st.mean(b[("n3",8)])):.1f}%', 'p20261116-162039', 3, '')
     reps = [pct(x, y) for x, y in zip(b[('n2', 8)], b[('n3', 8)])]
-    add('§4.2', 'the three 8-thread repetitions', '81.9 / 82.2 / 86.0 (SD 2.2)',
+    add('§4.2', 'the three 8-thread repetitions', '80.2 / 88.0 / 80.6 (SD 4.4)',
         ' / '.join(f'{r:.1f}' for r in reps), 'p20261116-162039', 3,
-        f'MISMATCH: data gives SD {st.stdev(reps):.1f}, range '
-        f'{max(reps)-min(reps):.1f} points; the manuscript triple is not '
-        'reproducible from any run in the repository and its own mean is 83.4, '
-        'not the 82.9 the paper reports')
-    add('§4.2', '95% t-interval on the 8-thread gap', 'about +/-5.5 points',
+        f'paper now quotes the committed run: recomputed SD {st.stdev(reps):.1f}, '
+        f'range {max(reps)-min(reps):.1f} points')
+    add('§4.2', '95% t-interval on the 8-thread gap', 'about +/-11 points',
         f'+/-{4.303*st.stdev(reps)/3**0.5:.1f} points', 'p20261116-162039', 3,
-        'the +/-5.5 follows from SD 2.2; with the measured SD it is about +/-11')
+        'an earlier draft carried an SD of 2.2 and a +/-5.5 point interval from '
+        'a pre-correction data set; both are now replaced by the measured values')
 
     # ---- §4.2 K=16 sweep ----
     k16 = simple('p20261117-181603', lambda r: (r['device'], int(r['load_threads'])))

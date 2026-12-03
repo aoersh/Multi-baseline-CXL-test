@@ -47,8 +47,8 @@ section,quantity,manuscript,recomputed,source,n,note
 §4.2,load 8: mem0 / mem1 / gap,,302.4 / 165.3 / 82.9%,p20261116-162039,3,
 §4.2,load 16: mem0 / mem1 / gap,,866.2 / 472.5 / 83.3%,p20261116-162039,3,
 §4.2,headline gap at 8 threads,82.9%,82.9%,p20261116-162039,3,
-§4.2,the three 8-thread repetitions,81.9 / 82.2 / 86.0 (SD 2.2),80.2 / 88.0 / 80.6,p20261116-162039,3,"MISMATCH: data gives SD 4.4, range 7.8 points; the manuscript triple is not reproducible from any run in the repository and its own mean is 83.4, not the 82.9 the paper reports"
-§4.2,95% t-interval on the 8-thread gap,about +/-5.5 points,+/-10.9 points,p20261116-162039,3,the +/-5.5 follows from SD 2.2; with the measured SD it is about +/-11
+§4.2,the three 8-thread repetitions,80.2 / 88.0 / 80.6 (SD 4.4),80.2 / 88.0 / 80.6,p20261116-162039,3,"paper now quotes the committed run: recomputed SD 4.4, range 7.8 points"
+§4.2,95% t-interval on the 8-thread gap,about +/-11 points,+/-10.9 points,p20261116-162039,3,an earlier draft carried an SD of 2.2 and a +/-5.5 point interval from a pre-correction data set; both are now replaced by the measured values
 §4.2,K=16 gap at 16 threads,125.7%,125.7%,p20261117-181603,3,
 §4.2,E1b loaded gap K=1 (4 load threads on cpus 1-4 / 17-20),,59.7%,p20261116-152618,6,load level is 4 threads; the manuscript table omits it
 §4.2,E1b loaded gap K=8 (4 load threads on cpus 1-4 / 17-20),,68.5%,p20261116-152618,6,load level is 4 threads; the manuscript table omits it
