@@ -405,9 +405,9 @@ No result depends on a repetition count that is not stated in its own section.
 ![Per-access cost against probe concurrency, idle.](figures/fig2-latency-vs-k.svg)
 
 *Figure 1: Per-access cost versus probe concurrency K, no competing load, for
-the two CXL devices and local DRAM. The Gen4/Gen5 gap is ~19-20% through K = 16,
-rising to 33% at K = 32 as the probe leaves its validated range; both CXL curves
-remain far above DRAM at every K.*
+the two CXL devices and local DRAM. The Gen4/Gen5 gap is 18-20% through K = 8, 17.7% at K = 16, then 33% at
+K = 32 as the probe leaves its validated range; both CXL curves remain far above
+DRAM at every K.*
 
 Single-access and multi-chain latency with no competing load (Figure 1):
 
@@ -724,10 +724,10 @@ artefact as the six in §3.5, and it is listed there as P6.
 ![Achieved read bandwidth against probe count, two instruments.](figures/fig7-capacity.svg)
 
 *Figure 4: Achieved read bandwidth as a share of the nominal per-direction
-rate, from two instruments. The chase probe (solid) keeps rising past the
-sixteenth probe, where probes begin to share physical cores; the streaming
+rate, from two instruments. The chase probe (solid) rises steeply from sixteen to twenty-four probes, where
+probes begin to share physical cores, then falls at thirty-one; the streaming
 reader (dashed) is flat from eight threads. Hollow points are access counts
-rather than bytes and carry no capacity claim.*
+rather than bytes and carry no capacity claim; colour is the link rate.*
 
 **Capacity follows the link; the device does not constrain it.** The same part
 delivers 22.1 GB/s at Gen5 and 12.5 at Gen4. The Gen4 figure is not a service
@@ -983,7 +983,9 @@ concurrency, not at idle:
 ![Figure 5: Application slowdown at the two degraded rates, with 95% intervals.
 The dashed lines are the probe read at K = 1 idle (1.15) and at K = 8 with one
 competing thread (1.35); at idle each application sits on the line for its own
-concurrency, and the correspondence loosens under external load.](figures/fig4-app-transfer.svg)
+concurrency, and the correspondence loosens under external load. The 95%
+intervals are at most 0.01 wide, narrower than the plot markers, and are given
+numerically in the table above.](figures/fig4-app-transfer.svg)
 
 So the idle dependency-chain probe — the instrument a procurement check would
 use — reports 1.15 where the same device costs a PageRank run 1.40, a 22%

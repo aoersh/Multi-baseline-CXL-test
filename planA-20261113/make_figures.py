@@ -129,7 +129,8 @@ class Svg:
 
     def save(self, path):
         head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" '
-                f'height="{self.h}" viewBox="0 0 {self.w} {self.h}">\n'
+                f'height="{self.h}" viewBox="0 0 {self.w} {self.h}" '
+                f'font-family="Helvetica, Arial, sans-serif">\n'
                 f'<rect width="{self.w}" height="{self.h}" fill="{SURFACE}"/>\n')
         open(path, 'w').write(head + '\n'.join(self.parts) + '\n</svg>\n')
 
@@ -152,7 +153,7 @@ def fig1_linkgap_vs_load(e2b8, e2b16, out):
     s.polyline(p8, BLUE)
     s.polyline(p16, ORANGE, dash='6 4')
     # direct labels on the final points
-    s.text(p8[-1][0] + 8, p8[-1][1] + 4, '83.3%', 11, BLUE)
+    s.text(p8[-1][0] - 8, p8[-1][1] - 6, '83.3%', 11, BLUE, anchor='end')
     s.text(p16[-1][0] - 8, p16[-1][1] - 10, '125.7%', 11, ORANGE, anchor='end')
     # idle reference line
     s.add(f'<line x1="{s.pl}" y1="{s.py(g8[0], y0, y1):.1f}" '

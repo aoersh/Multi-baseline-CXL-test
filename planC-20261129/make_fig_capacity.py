@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT.parent / 'planA-20261113'))
 from make_figures import Svg, BLUE, ORANGE, AQUA, INK, INK2, MUTED  # noqa: E402
 
 NOMINAL = {'gen5': 31.5, 'gen4': 15.75, 'gen3': 7.9}
-COLOR = {'gen5': BLUE, 'gen4': ORANGE, 'gen3': AQUA}
+COLOR = {'gen4': BLUE, 'gen5': ORANGE, 'gen3': AQUA}   # match Figure 1
 BYTES_PER_ACCESS = 140.4          # §4.4, calibrated on the 1–4 probe cells
 CORES = 16                        # physical cores per socket on this platform
 
@@ -91,10 +91,11 @@ def main():
         X, Y = pts[-1]
         s.text(X + 8, Y + 4, f'{rt.replace("gen", "Gen")}', size=11, color=COLOR[rt])
 
-    s.legend([('chase probe, 1-16 probes', BLUE, None),
-              ('chase, past 16 cores (not bytes)', MUTED, None),
-              ('streaming reader', BLUE, '5 3')],
+    s.legend([('solid: chase probe', INK2, None),
+              ('dashed: streaming reader', INK2, '5 3')],
              s.pl + 4, s.pt - 10)
+    s.text(s.w - s.pr - 4, s.pt - 10 + 4, 'colour = link rate', size=10,
+           color=INK2, anchor='end')
     s.save(out)
     print(out, out.stat().st_size, 'bytes')
     for rt in ('gen5', 'gen4', 'gen3'):

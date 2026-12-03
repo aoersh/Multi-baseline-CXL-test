@@ -114,12 +114,12 @@ def micro_scan(S):
 def fig_app(out):
     """Application slowdown at two rates, 95% intervals, against probe refs."""
     ar = app_ratios(sessions(exclude=('s3-',)))
-    rows = [('PageRank', 0, 'PageRank, idle'), ('BFS', 0, 'BFS, idle'),
-            ('cc', 0, 'Connected components'),
-            ('PageRank', 4, 'PageRank, 4 threads'), ('BFS', 4, 'BFS, 4 threads'),
-            ('cc', 4, 'CC, 4 threads')]
+    rows = [('pr', 0, 'PageRank, idle'), ('bfs', 0, 'BFS, idle'),
+            ('cc', 0, 'Connected components, idle'),
+            ('pr', 4, 'PageRank, 4 threads'), ('bfs', 4, 'BFS, 4 threads'),
+            ('cc', 4, 'Connected components, 4 threads')]
     s = Svg(660, 380, pad_l=156, pad_r=64, pad_b=62)
-    x0, x1 = 1.0, 3.3
+    x0, x1 = 1.0, 3.4
     y0, y1 = -0.6, len(rows) - 0.4
     frame(s, x0, x1, y0, y1, [1.0, 1.5, 2.0, 2.5, 3.0],
           'Slowdown versus Gen5 (same device, same block)',
