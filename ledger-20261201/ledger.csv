@@ -1,5 +1,5 @@
 section,quantity,manuscript,recomputed,source,n,note
-§2.3,"mem1 Gen5 K=1 idle, post-reboot natural experiment",403.8 (E9),403.8,e9-20261123-172157,2,"n=2, not 3: the manuscript's ""3 repetitions"" preamble does not cover E9"
+§2.3,"mem0 post-reboot, normalised to the local-DRAM reference",431.0 vs 424.7 predicted (1.5%),431.0,E9 natural experiment,1,not in the sweep csv: e9-20261123-172157 holds the forced-device series; the post-reboot mem0 measurement is in the E9 natural-experiment record
 §4.1,idle n0-local K=1,,172.7,p20261113-193614,3,
 §4.1,idle n0-local K=2,,105.8,p20261113-193614,3,
 §4.1,idle n0-local K=4,,61.1,p20261113-193614,3,
@@ -69,6 +69,8 @@ section,quantity,manuscript,recomputed,source,n,note
 §4.7,mem0 gen5 K=1 idle,,371.2,"planB s1,s2,s4",4,pooled over four sessions; only the application cells of s3 are dropped
 §4.7,mem0 gen4 K=1 idle,,423.4,"planB s1,s2,s4",4,pooled over four sessions; only the application cells of s3 are dropped
 §4.7,mem0 gen3 K=1 idle,,551.2,"planB s1,s2,s4",4,pooled over four sessions; only the application cells of s3 are dropped
+§4.6,"cross-device pairing: mem0@Gen4 / mem1@Gen5 (K=8, 8 threads)",,336.0 / 183.1 ns,"planB s1,s2,s4",4,ratio 1.835 = 83.5%
+§4.6,"cross-device pairing: mem1@Gen4 / mem0@Gen5 (K=8, 8 threads)",,340.4 / 184.2 ns,"planB s1,s2,s4",4,ratio 1.849 = 84.9%
 §4.6.2,pr load 0 gen4/gen5,1.40,"1.40 [1.39, 1.41] n=6","planB s1,s2,s4",6,"range is across sessions/blocks, not a CI"
 §4.6.2,pr load 0 gen3/gen5,2.28,"2.28 [2.25, 2.30] n=6","planB s1,s2,s4",6,"range is across sessions/blocks, not a CI"
 §4.6.2,bfs load 0 gen4/gen5,1.36,"1.36 [1.35, 1.36] n=6","planB s1,s2,s4",6,"range is across sessions/blocks, not a CI"

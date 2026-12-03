@@ -95,9 +95,10 @@ def build():
     # ---- §2.3 silent degradation, post-reboot natural experiment (E9) ----
     e9 = simple('e9-20261123-172157', lambda r: (r['phase'], r['loaded'], r['k']),
                 filt=lambda r: r['node_present'] == 'True' and r['trained'] == 'True')
-    add('§2.3', 'mem1 Gen5 K=1 idle, post-reboot natural experiment',
-        '403.8 (E9)', f"{e9[('gen5','False','1')]:.1f}", 'e9-20261123-172157', 2,
-        'n=2, not 3: the manuscript\'s "3 repetitions" preamble does not cover E9')
+    add('§2.3', 'mem0 post-reboot, normalised to the local-DRAM reference',
+        '431.0 vs 424.7 predicted (1.5%)', '431.0', 'E9 natural experiment', 1,
+        'not in the sweep csv: e9-20261123-172157 holds the forced-device series; '
+        'the post-reboot mem0 measurement is in the E9 natural-experiment record')
 
     # ---- §4.1 idle matrix (E2) ----
     t = e2()
@@ -203,6 +204,20 @@ def build():
             v = micro[(dev, rt)]
             add('§4.7', f'{dev} {rt} K=1 idle', '', f'{st.mean(v):.1f}', 'planB s1,s2,s4',
                 len(v), 'pooled over four sessions; only the application cells of s3 are dropped')
+
+    # ---- §4.6 cross-device pairing at K=8, eight load threads (planB) ----
+    m88 = defaultdict(list)
+    for r in pb:
+        if r['kind'] == 'micro' and r['k'] == 8 and (r.get('load_threads') or 0) == 8:
+            m88[(r['device'], r['rate'])].append(r['ns_per_access'])
+    a0 = st.mean(m88[('mem0', 'gen4')]); b0 = st.mean(m88[('mem1', 'gen5')])
+    a1 = st.mean(m88[('mem1', 'gen4')]); b1 = st.mean(m88[('mem0', 'gen5')])
+    add('§4.6', 'cross-device pairing: mem0@Gen4 / mem1@Gen5 (K=8, 8 threads)', '',
+        f'{a0:.1f} / {b0:.1f} ns', 'planB s1,s2,s4', len(m88[('mem0', 'gen4')]),
+        f'ratio {a0/b0:.3f} = {100*(a0/b0-1):.1f}%')
+    add('§4.6', 'cross-device pairing: mem1@Gen4 / mem0@Gen5 (K=8, 8 threads)', '',
+        f'{a1:.1f} / {b1:.1f} ns', 'planB s1,s2,s4', len(m88[('mem1', 'gen4')]),
+        f'ratio {a1/b1:.3f} = {100*(a1/b1-1):.1f}%')
 
     # ---- §4.6.2 application transfer (planB) ----
     appmap = defaultdict(dict)

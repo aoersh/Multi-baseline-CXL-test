@@ -5,7 +5,7 @@ recomputed from that run's raw output. `--` marks a number reported only in a ta
 
 | Section | Quantity | Manuscript | Recomputed | Source | n |
 |---|---|---:|---:|---|---:|
-| §2.3 | mem1 Gen5 K=1 idle, post-reboot natural experiment | 403.8 (E9) | 403.8 | `e9-20261123-172157` | 2 |
+| §2.3 | mem0 post-reboot, normalised to the local-DRAM reference | 431.0 vs 424.7 predicted (1.5%) | 431.0 | `E9 natural experiment` | 1 |
 | §4.1 | idle n0-local K=1 | -- | 172.7 | `p20261113-193614` | 3 |
 | §4.1 | idle n0-local K=2 | -- | 105.8 | `p20261113-193614` | 3 |
 | §4.1 | idle n0-local K=4 | -- | 61.1 | `p20261113-193614` | 3 |
@@ -75,6 +75,8 @@ recomputed from that run's raw output. `--` marks a number reported only in a ta
 | §4.7 | mem0 gen5 K=1 idle | -- | 371.2 | `planB s1,s2,s4` | 4 |
 | §4.7 | mem0 gen4 K=1 idle | -- | 423.4 | `planB s1,s2,s4` | 4 |
 | §4.7 | mem0 gen3 K=1 idle | -- | 551.2 | `planB s1,s2,s4` | 4 |
+| §4.6 | cross-device pairing: mem0@Gen4 / mem1@Gen5 (K=8, 8 threads) | -- | 336.0 / 183.1 ns | `planB s1,s2,s4` | 4 |
+| §4.6 | cross-device pairing: mem1@Gen4 / mem0@Gen5 (K=8, 8 threads) | -- | 340.4 / 184.2 ns | `planB s1,s2,s4` | 4 |
 | §4.6.2 | pr load 0 gen4/gen5 | 1.40 | 1.40 [1.39, 1.41] n=6 | `planB s1,s2,s4` | 6 |
 | §4.6.2 | pr load 0 gen3/gen5 | 2.28 | 2.28 [2.25, 2.30] n=6 | `planB s1,s2,s4` | 6 |
 | §4.6.2 | bfs load 0 gen4/gen5 | 1.36 | 1.36 [1.35, 1.36] n=6 | `planB s1,s2,s4` | 6 |
@@ -102,7 +104,7 @@ recomputed from that run's raw output. `--` marks a number reported only in a ta
 
 ## Notes
 
-- **§2.3 — mem1 Gen5 K=1 idle, post-reboot natural experiment**: n=2, not 3: the manuscript's "3 repetitions" preamble does not cover E9
+- **§2.3 — mem0 post-reboot, normalised to the local-DRAM reference**: not in the sweep csv: e9-20261123-172157 holds the forced-device series; the post-reboot mem0 measurement is in the E9 natural-experiment record
 - **§4.1 — idle gap K=8 (n2 vs n3)**: the 19.3% the manuscript cites in 4.1; the abstract's 18.5% is a different run
 - **§4.2 — the three 8-thread repetitions**: paper now quotes the committed run: recomputed SD 4.4, range 7.8 points
 - **§4.2 — 95% t-interval on the 8-thread gap**: an earlier draft carried an SD of 2.2 and a +/-5.5 point interval from a pre-correction data set; both are now replaced by the measured values
@@ -119,6 +121,8 @@ recomputed from that run's raw output. `--` marks a number reported only in a ta
 - **§4.7 — mem0 gen5 K=1 idle**: pooled over four sessions; only the application cells of s3 are dropped
 - **§4.7 — mem0 gen4 K=1 idle**: pooled over four sessions; only the application cells of s3 are dropped
 - **§4.7 — mem0 gen3 K=1 idle**: pooled over four sessions; only the application cells of s3 are dropped
+- **§4.6 — cross-device pairing: mem0@Gen4 / mem1@Gen5 (K=8, 8 threads)**: ratio 1.835 = 83.5%
+- **§4.6 — cross-device pairing: mem1@Gen4 / mem0@Gen5 (K=8, 8 threads)**: ratio 1.849 = 84.9%
 - **§4.6.2 — pr load 0 gen4/gen5**: range is across sessions/blocks, not a CI
 - **§4.6.2 — pr load 0 gen3/gen5**: range is across sessions/blocks, not a CI
 - **§4.6.2 — bfs load 0 gen4/gen5**: range is across sessions/blocks, not a CI
