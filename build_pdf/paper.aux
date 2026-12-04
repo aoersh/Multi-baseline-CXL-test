@@ -1,0 +1,60 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldcontentsline\contentsline
+\gdef\contentsline#1#2#3#4{\oldcontentsline{#1}{#2}{#3}}
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\contentsline\oldcontentsline
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Abstract}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}1. Introduction}{1}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}2. Background and Platform}{3}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}2.1 Test platform}{3}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}2.2 The two devices}{3}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}2.3 The link degradation is silent}{3}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}2.4 What this enables, and what it does not}{4}{subsection.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}3. Measurement Methodology}{4}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}3.1 Why dependency chains}{5}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}3.2 Instrument 1: cold single-chain probe (\texttt  {chase})}{5}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}3.3 Instrument 2: interleaved multi-chain probe (\texttt  {multichase})}{5}{subsection.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}3.4 Validating that K equals MLP}{5}{subsection.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}3.5 Six pitfalls that inverted our conclusions}{6}{subsection.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}4. Evaluation}{7}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}4.1 Idle: the link gap is modest}{7}{subsection.5.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Per-access cost against probe concurrency, idle.\relax }}{8}{figure.caption.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}4.2 Under load: the gap grows to 82.9\%}{8}{subsection.5.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Link-speed gap versus competing load. Both probes agree to within 1-5 percentage points up to 8 load threads, then diverge: the K=8 plateau is a property of the probe, not of the device.\relax }}{9}{figure.caption.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}4.2.1 What "cost" means}{10}{subsection.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}4.3 Interference domain, not NUMA distance}{12}{subsection.5.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Same-device competition versus cross-socket access, K=1.\relax }}{12}{figure.caption.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.5}4.4 The device is not the bottleneck}{13}{subsection.5.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Achieved read bandwidth against probe count, two instruments.\relax }}{14}{figure.caption.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.6}4.5 Ruling out socket asymmetry}{15}{subsection.5.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.7}4.6 Separating link speed from device identity}{15}{subsection.5.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.8}4.6.1 The cost is per access, not per transfer time}{17}{subsection.5.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.9}4.6.2 From link rate to application time}{18}{subsection.5.9}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Application slowdown at the two degraded rates, with 95\% intervals. The dashed lines are the probe read at K = 1 idle (1.15) and at K = 8 with one competing thread (1.35); at idle each application sits on the line for its own concurrency, and the correspondence loosens under external load. The 95\% intervals are at most 0.01 wide, narrower than the plot markers, and are given numerically in the table above.\relax }}{19}{figure.caption.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.10}4.6.3 How much of this is bandwidth}{19}{subsection.5.10}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces PageRank wall time split into the bandwidth floor, the time the link must spend moving edge payload at its measured ceiling, and the remainder. The floor is under a third of the measured time at Gen5 and a little over 40\% at Gen3.\relax }}{20}{figure.caption.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.11}4.7 Repeatability across retrains and reboots}{21}{subsection.5.11}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Standard deviation of per-access cost within a boot (blue) and between boots (orange), K = 1 idle. For mem1 the between-boot value falls below the within-boot value at Gen5 and Gen4; mem0 at Gen3 is the one pair that reverses strongly.\relax }}{21}{figure.caption.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}5. Discussion}{22}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}5.1 For procurement and configuration}{22}{subsection.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}5.2 For monitoring}{23}{subsection.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}5.3 Limitations}{23}{subsection.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}6. Related Work}{24}{section.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}7. Conclusion}{25}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}References}{26}{section.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10}Appendix A: Reproduction}{27}{section.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11}Appendix B: Data provenance}{28}{section.11}\protected@file@percent }
+\gdef \@abspage@last{29}
